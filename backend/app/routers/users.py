@@ -10,7 +10,7 @@ from ..services import ser_user
 router = APIRouter(prefix="/api/users", tags=["users"])
 
 MODULE_LABELS = {
-    "dashboard": "工作台", "products": "产品设计", "loans": "贷款录入",
+    "dashboard": "工作台", "analytics": "仪表板", "products": "产品设计", "loans": "贷款录入",
     "approval": "贷款审批", "contracts": "合同管理", "service": "客户服务",
     "collections": "催收管理", "users": "用户与权限",
 }

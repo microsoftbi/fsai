@@ -7,7 +7,7 @@ from .database import Base, engine, SessionLocal
 from .models import DeductionLog
 from .seed import seed
 from .services import run_daily_deduction
-from .routers import auth, products, loans, contracts, service, collections, users, dashboard
+from .routers import auth, products, loans, contracts, service, collections, users, dashboard, analytics
 
 app = FastAPI(title="AutoFin 汽车金融系统", version="1.0.0")
 
@@ -20,7 +20,7 @@ app.add_middleware(
 )
 
 for r in (auth.router, products.router, loans.router, contracts.router,
-          service.router, collections.router, users.router, dashboard.router):
+          service.router, collections.router, users.router, dashboard.router, analytics.router):
     app.include_router(r)
 
 

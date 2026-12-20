@@ -20,6 +20,7 @@ TOKEN_TTL = 60 * 60 * 24 * 7
 # 模块 -> 可访问角色（超级管理员始终拥有全部权限）
 ROLE_PERMS = {
     "dashboard": [ROLE_ADMIN],
+    "analytics": [ROLE_ADMIN, ROLE_PRODUCT, ROLE_ENTRY, ROLE_APPROVER, ROLE_CONTRACT, ROLE_SERVICE, ROLE_COLLECTOR],
     "products": [ROLE_ADMIN, ROLE_PRODUCT],
     "loans": [ROLE_ADMIN, ROLE_ENTRY, ROLE_APPROVER],
     "approval": [ROLE_ADMIN, ROLE_APPROVER],

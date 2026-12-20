@@ -83,14 +83,14 @@ export default function Users({ user }) {
             <thead>
               <tr>
                 <th>角色</th>
-                {Object.keys(perm.modules).filter((m) => m !== 'dashboard').map((m) => <th key={m}>{perm.modules[m]}</th>)}
+                {Object.keys(perm.modules).filter((m) => m !== 'dashboard' && m !== 'analytics').map((m) => <th key={m}>{perm.modules[m]}</th>)}
               </tr>
             </thead>
             <tbody>
               {perm.matrix.map((row) => (
                 <tr key={row.role}>
                   <td><b>{row.role}</b></td>
-                  {Object.keys(perm.modules).filter((m) => m !== 'dashboard').map((m) => (
+                  {Object.keys(perm.modules).filter((m) => m !== 'dashboard' && m !== 'analytics').map((m) => (
                     <td key={m} style={row[m] ? { color: 'var(--ok)' } : { color: 'var(--muted)' }}>{row[m] ? '✓' : '—'}</td>
                   ))}
                 </tr>

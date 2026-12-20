@@ -4,6 +4,7 @@ import { Icon } from './components/ui'
 import { ToastContext } from './components/toast'
 import Login from './pages/Login'
 import Dashboard from './pages/Dashboard'
+import Analytics from './pages/Analytics'
 import Products from './pages/Products'
 import Loans from './pages/Loans'
 import Approval from './pages/Approval'
@@ -13,18 +14,18 @@ import Collections from './pages/Collections'
 import Users from './pages/Users'
 
 const NAV = [
-  { group: '工作台', items: [['dashboard', '工作台', 'dashboard']] },
+  { group: '工作台', items: [['dashboard', '工作台', 'dashboard'], ['analytics', '仪表板', 'chart']] },
   { group: '业务办理', items: [['products', '产品设计', 'products'], ['loans', '贷款录入', 'loans'], ['approval', '贷款审批', 'approval'], ['contracts', '合同管理', 'contracts']] },
   { group: '贷后服务', items: [['service', '客户服务', 'service'], ['collections', '催收管理', 'collections']] },
   { group: '系统管理', items: [['users', '用户与权限', 'users']] },
 ]
 
 const TITLES = {
-  dashboard: '工作台', products: '产品设计', loans: '贷款录入', approval: '贷款审批',
+  dashboard: '工作台', analytics: '仪表板', products: '产品设计', loans: '贷款录入', approval: '贷款审批',
   contracts: '合同管理', service: '客户服务', collections: '催收管理', users: '用户与权限',
 }
 
-const PAGES = { dashboard: Dashboard, products: Products, loans: Loans, approval: Approval, contracts: Contracts, service: Service, collections: Collections, users: Users }
+const PAGES = { dashboard: Dashboard, analytics: Analytics, products: Products, loans: Loans, approval: Approval, contracts: Contracts, service: Service, collections: Collections, users: Users }
 
 export default function App() {
   const [auth, setAuth] = useState(null)   // { user, perms }
