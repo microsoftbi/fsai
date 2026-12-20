@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api'
-import { Modal, Tag, Field, RadioGroup } from '../components/ui'
+import { Modal, Tag, Field, RadioGroup, Pager } from '../components/ui'
 import { useToast } from '../components/toast'
 import { money, APP_STATUS, monthlyPayment, maskPhone } from '../utils'
 
 const CITIES = ['上海市', '北京市', '广州市', '深圳市', '杭州市', '成都市', '苏州市', '南京市']
 const EDU = ['硕士及以上', '本科', '大专', '高中及以下']
 const MARITAL = ['已婚', '未婚', '离异']
+const OCCUPATIONS = ['企业职员', '个体经营者', '公务员', '事业单位职员', '教师', '医生', '工程师', '财务/会计', '销售人员', '自由职业', '其他']
 const STORES = ['上海浦东星徽 4S 店', '上海闵行宝骏 4S 店', '北京朝阳奥通 4S 店', '广州天河星耀 4S 店']
 
 const INIT = {
   customer_name: '', id_card: '', phone: '', city: '上海市', education: '本科',
   marital_status: '已婚', has_house: true, has_overdue_credit: false, has_children: false,
+  monthly_income: '', employer: '', occupation: OCCUPATIONS[0],
   store_name: STORES[0], product_id: '', loan_amount: '', down_payment_ratio: 0,
 }
 
@@ -19,6 +21,8 @@ export default function Loans() {
   const toast = useToast()
   const [products, setProducts] = useState([])
   const [list, setList] = useState([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(true)
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState(INIT)
@@ -36,12 +40,19 @@ export default function Loans() {
     }
   }
 
-  const load = () => api.get('/loans').then(setList).finally(() => setLoading(false))
+  const fetchList = (pg, kw, st) => api.get(
+    `/loans?page=${pg}&page_size=20&status=${encodeURIComponent(st)}&keyword=${encodeURIComponent(kw.trim())}`
+  ).then((res) => { setList(res.items); setTotal(res.total) }).finally(() => setLoading(false))
+  const load = () => fetchList(page, keyword, statusFilter)
 
   useEffect(() => {
     api.get('/products').then((ps) => setProducts(ps.filter((p) => p.status === 'active')))
-    load()
   }, [])
+
+  useEffect(() => {
+    const t = setTimeout(() => { fetchList(page, keyword, statusFilter) }, keyword ? 250 : 0)
+    return () => clearTimeout(t)
+  }, [page, keyword, statusFilter])
 
   // 编辑被拒绝申请时，若原产品已不在上架列表，则用申请快照补齐选项
   const productOptions = useMemo(() => {
@@ -67,6 +78,8 @@ export default function Loans() {
       customer_name: a.customer_name, id_card: a.id_card, phone: a.phone, city: a.city,
       education: a.education, marital_status: a.marital_status, has_house: a.has_house,
       has_overdue_credit: a.has_overdue_credit, has_children: a.has_children,
+      monthly_income: a.monthly_income || '', employer: a.employer || '',
+      occupation: OCCUPATIONS.includes(a.occupation) ? a.occupation : (a.occupation || OCCUPATIONS[0]),
       store_name: a.store_name || STORES[0], product_id: a.product_id,
       loan_amount: a.loan_amount, down_payment_ratio: a.down_payment_ratio || 0,
     })
@@ -94,6 +107,7 @@ export default function Loans() {
     try {
       const body = {
         ...form,
+        monthly_income: Number(form.monthly_income) || 0,
         product_id: Number(form.product_id),
         loan_amount: Number(form.loan_amount),
         down_payment_ratio: Number(form.down_payment_ratio) || 0,
@@ -107,18 +121,14 @@ export default function Loans() {
       }
       setShowForm(false)
       setEditing(null)
-      load()
+      if (page !== 1) setPage(1)
+      else load()
     } catch (e) {
       toast(e.message)
     } finally {
       setSaving(false)
     }
   }
-
-  const shown = list.filter((a) => (
-    (!statusFilter || a.status === statusFilter)
-    && (!keyword || [a.app_no, a.customer_name, a.phone].some((v) => v.includes(keyword)))
-  ))
 
   if (loading) return <div className="empty">加载中…</div>
 
@@ -135,19 +145,19 @@ export default function Loans() {
         <div className="card-head">
           <h3>贷款申请列表</h3>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            <span className="hint">共 {list.length} 笔</span>
-            <select className="input" style={{ width: 130, height: 30 }} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+            <span className="hint">共 {total.toLocaleString()} 笔</span>
+            <select className="input" style={{ width: 130, height: 30 }} value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1) }}>
               <option value="">全部状态</option>
               {Object.entries(APP_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
             </select>
-            <input className="input" style={{ width: 220, height: 30 }} placeholder="搜索单号 / 姓名 / 手机号" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+            <input className="input" style={{ width: 220, height: 30 }} placeholder="搜索单号 / 姓名 / 手机号" value={keyword} onChange={(e) => { setKeyword(e.target.value); setPage(1) }} />
           </div>
         </div>
         <table>
           <thead><tr><th>申请单号</th><th>客户</th><th>手机号</th><th>申请城市</th><th>产品</th><th>贷款金额</th><th>提交时间</th><th>状态</th><th>操作</th></tr></thead>
           <tbody>
-            {shown.length === 0 && <tr><td colSpan={9} className="empty">暂无贷款申请，点击右上角「新建贷款申请」开始录入</td></tr>}
-            {shown.map((a) => (
+            {list.length === 0 && <tr><td colSpan={9} className="empty">{total === 0 && !keyword && !statusFilter ? '暂无贷款申请，点击右上角「新建贷款申请」开始录入' : '未找到符合条件的贷款申请'}</td></tr>}
+            {list.map((a) => (
               <tr key={a.id}>
                 <td><button className="btn sm link mono" style={{ padding: 0 }} onClick={() => openDetail(a.id)}>{a.app_no}</button></td>
                 <td>{a.customer_name}</td>
@@ -166,6 +176,7 @@ export default function Loans() {
             ))}
           </tbody>
         </table>
+        <Pager page={page} pageSize={20} total={total} onChange={setPage} />
       </div>
 
       {showForm && (
@@ -221,6 +232,17 @@ export default function Loans() {
             </Field>
             <Field label="是否有子女" required>
               <RadioGroup options={[{ label: '是', value: true }, { label: '否', value: false }]} value={form.has_children} onChange={(v) => set('has_children', v)} />
+            </Field>
+            <Field label="月收入（元）" required>
+              <input className="input num" type="number" min="0" value={form.monthly_income} onChange={(e) => set('monthly_income', e.target.value)} placeholder="请输入月收入" />
+            </Field>
+            <Field label="工作单位" required>
+              <input className="input" value={form.employer} onChange={(e) => set('employer', e.target.value)} placeholder="请输入工作单位" />
+            </Field>
+            <Field label="职业" required>
+              <select className="input" value={form.occupation} onChange={(e) => set('occupation', e.target.value)}>
+                {OCCUPATIONS.map((o) => <option key={o}>{o}</option>)}
+              </select>
             </Field>
           </div>
 
@@ -295,6 +317,9 @@ export default function Loans() {
             <dt>名下房产</dt><dd>{detail.has_house ? '有' : '无'}</dd>
             <dt>征信逾期记录</dt><dd style={{ color: detail.has_overdue_credit ? 'var(--bad)' : 'var(--ok)' }}>{detail.has_overdue_credit ? '有逾期记录' : '无逾期记录'}</dd>
             <dt>子女</dt><dd>{detail.has_children ? '有' : '无'}</dd>
+            <dt>月收入</dt><dd className="num">{detail.monthly_income ? money(detail.monthly_income) : '—'}</dd>
+            <dt>工作单位</dt><dd>{detail.employer || '—'}</dd>
+            <dt>职业</dt><dd>{detail.occupation || '—'}</dd>
           </div>
 
           <div className="section-title">贷款方案</div>

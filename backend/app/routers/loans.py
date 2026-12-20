@@ -1,6 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_user, require_roles
@@ -13,13 +14,90 @@ router = APIRouter(prefix="/api", tags=["loans"])
 
 
 @router.get("/loans")
-def list_loans(status: str = "", db: Session = Depends(get_db),
-               user: User = Depends(get_current_user)):
+def list_loans(status: str = "", keyword: str = "", page: int = 1, page_size: int = 20,
+               db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    page = max(1, page)
+    page_size = min(max(1, page_size), 100)
     q = db.query(LoanApplication)
     if status:
         q = q.filter(LoanApplication.status == status)
-    items = q.order_by(LoanApplication.id.desc()).all()
-    return [ser_application(a) for a in items]
+    if keyword.strip():
+        like = f"%{keyword.strip()}%"
+        q = q.filter(or_(
+            LoanApplication.app_no.like(like),
+            LoanApplication.customer_name.like(like),
+            LoanApplication.phone.like(like),
+        ))
+    total = q.count()
+    items = q.order_by(LoanApplication.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
+    return {
+        "items": [ser_application(a) for a in items],
+        "total": total, "page": page, "page_size": page_size,
+    }
+
+
+@router.get("/approval/pending")
+def approval_pending(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    items = (
+        db.query(LoanApplication)
+        .filter(LoanApplication.status == "pending")
+        .order_by(LoanApplication.submitted_at.asc())
+        .limit(200)
+        .all()
+    )
+    return {"items": [ser_application(a) for a in items], "total": len(items)}
+
+
+@router.get("/approval/history")
+def approval_history(status: str = "", page: int = 1, page_size: int = 20,
+                     db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    page = max(1, page)
+    page_size = min(max(1, page_size), 100)
+    q = db.query(LoanApplication).filter(
+        LoanApplication.status.in_(["approved", "rejected", "contracted"])
+    )
+    if status in ("approved", "rejected", "contracted"):
+        q = q.filter(LoanApplication.status == status)
+    total = q.count()
+    items = (
+        q.order_by(LoanApplication.reviewed_at.desc(), LoanApplication.id.desc())
+        .offset((page - 1) * page_size).limit(page_size).all()
+    )
+    return {
+        "items": [ser_application(a) for a in items],
+        "total": total, "page": page, "page_size": page_size,
+    }
+
+
+@router.get("/approval/summary")
+def approval_summary(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    today = date.today()
+    today_start = datetime.combine(today, datetime.min.time())
+    pending_count = db.query(func.count(LoanApplication.id)).filter(
+        LoanApplication.status == "pending").scalar() or 0
+    reviewed_total = db.query(func.count(LoanApplication.id)).filter(
+        LoanApplication.status.in_(["approved", "rejected", "contracted"])).scalar() or 0
+    approved_total = db.query(func.count(LoanApplication.id)).filter(
+        LoanApplication.status.in_(["approved", "contracted"])).scalar() or 0
+    contracted_count = db.query(func.count(LoanApplication.id)).filter(
+        LoanApplication.status == "contracted").scalar() or 0
+    today_reviewed = db.query(func.count(LoanApplication.id)).filter(
+        LoanApplication.status.in_(["approved", "rejected", "contracted"]),
+        LoanApplication.reviewed_at >= today_start,
+    ).scalar() or 0
+    today_approved = db.query(func.count(LoanApplication.id)).filter(
+        LoanApplication.status.in_(["approved", "contracted"]),
+        LoanApplication.reviewed_at >= today_start,
+    ).scalar() or 0
+    pass_rate = round(approved_total / reviewed_total * 1000) / 10 if reviewed_total else 0
+    return {
+        "pending_count": pending_count,
+        "today_reviewed": today_reviewed,
+        "today_approved": today_approved,
+        "today_rejected": today_reviewed - today_approved,
+        "pass_rate": pass_rate,
+        "contracted_count": contracted_count,
+    }
 
 
 @router.get("/loans/{lid}")
@@ -56,6 +134,9 @@ def create_loan(body: LoanIn, db: Session = Depends(get_db),
         has_house=body.has_house,
         has_overdue_credit=body.has_overdue_credit,
         has_children=body.has_children,
+        monthly_income=body.monthly_income,
+        employer=body.employer.strip(),
+        occupation=body.occupation.strip(),
         product_id=product.id,
         product_name=product.name,
         car_model=product.car_model,
@@ -106,6 +187,9 @@ def update_loan(lid: int, body: LoanIn, db: Session = Depends(get_db),
     a.has_house = body.has_house
     a.has_overdue_credit = body.has_overdue_credit
     a.has_children = body.has_children
+    a.monthly_income = body.monthly_income
+    a.employer = body.employer.strip()
+    a.occupation = body.occupation.strip()
     a.product_id = product.id
     a.product_name = product.name
     a.car_model = product.car_model

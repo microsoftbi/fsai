@@ -1,15 +1,15 @@
-from collections import Counter, defaultdict
-from datetime import date, timedelta
+from collections import defaultdict
+from datetime import date, datetime, time, timedelta
 
 from fastapi import APIRouter, Depends, Query
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_user
 from ..database import get_db
 from ..models import (
-    CollectionTask, Contract, LoanApplication, ServiceTicket, User,
+    CollectionTask, Contract, LoanApplication, RepaymentSchedule, ServiceTicket, User,
 )
-from ..services import contract_overdue_info
 
 router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 
@@ -44,150 +44,206 @@ def analytics(
     user: User = Depends(get_current_user),
 ):
     today = date.today()
+    if range_ not in ("7d", "30d", "90d"):
+        range_ = "all"
     span = {"7d": 7, "30d": 30, "90d": 90}.get(range_)
     start = today - timedelta(days=span - 1) if span else None
+    start_dt = datetime.combine(start, time.min) if start else None
+    end_dt = datetime.combine(today, time.max)
 
-    loans = db.query(LoanApplication).all()
-    contracts = db.query(Contract).all()
-    tickets = db.query(ServiceTicket).all()
-    tasks = db.query(CollectionTask).all()
+    l_base = []
+    if city != "全部":
+        l_base.append(LoanApplication.city == city)
+    if car_model != "全部":
+        l_base.append(LoanApplication.car_model == car_model)
+    loan_conds = list(l_base)
+    if start_dt:
+        loan_conds += [LoanApplication.created_at >= start_dt, LoanApplication.created_at <= end_dt]
 
-    cities = sorted({a.city for a in loans if a.city})
-    models = [m for m in CAR_MODELS if any(a.car_model == m for a in loans)]
-    models += sorted({a.car_model for a in loans if a.car_model and a.car_model not in CAR_MODELS})
-
-    def in_range(d: date) -> bool:
-        return start is None or (start <= d <= today)
-
-    f_loans = [
-        a for a in loans
-        if (city == "全部" or a.city == city)
-        and (car_model == "全部" or a.car_model == car_model)
-        and in_range(a.created_at.date())
-    ]
-    f_contracts = [
-        c for c in contracts
-        if (city == "全部" or c.city == city)
-        and (car_model == "全部" or c.car_model == car_model)
-        and in_range(c.disbursed_at)
-    ]
-
-    contract_by_id = {c.id: c for c in contracts}
-
-    def related_contract_ok(cid) -> bool:
-        if city == "全部" and car_model == "全部":
-            return True
-        c = contract_by_id.get(cid)
-        if not c:
-            return False
-        if city != "全部" and c.city != city:
-            return False
-        if car_model != "全部" and c.car_model != car_model:
-            return False
-        return True
-
-    f_tickets = [
-        t for t in tickets
-        if in_range(t.created_at.date()) and related_contract_ok(t.contract_id)
-    ]
-    f_tasks = [
-        t for t in tasks
-        if in_range(t.created_at.date()) and related_contract_ok(t.contract_id)
-    ]
+    c_base = []
+    if city != "全部":
+        c_base.append(Contract.city == city)
+    if car_model != "全部":
+        c_base.append(Contract.car_model == car_model)
+    con_conds = list(c_base)
+    if start:
+        con_conds += [Contract.disbursed_at >= start, Contract.disbursed_at <= today]
 
     # ---------- 指标卡 ----------
-    pending_n = sum(1 for a in f_loans if a.status == "pending")
-    approved_n = sum(1 for a in f_loans if a.status in ("approved", "contracted"))
-    rejected_n = sum(1 for a in f_loans if a.status == "rejected")
+    status_rows = (
+        db.query(LoanApplication.status, func.count(LoanApplication.id))
+        .filter(*loan_conds).group_by(LoanApplication.status).all()
+    )
+    status_counts = {k: v for k, v in status_rows}
+    applications = sum(status_counts.values())
+    pending_n = status_counts.get("pending", 0)
+    approved_n = status_counts.get("approved", 0) + status_counts.get("contracted", 0)
+    rejected_n = status_counts.get("rejected", 0)
     reviewed_n = approved_n + rejected_n
     approval_rate = round(approved_n / reviewed_n * 100, 1) if reviewed_n else 0.0
 
-    signed = [c for c in f_contracts if c.status != "pending_sign"]
-    pending_sign_n = len(f_contracts) - len(signed)
-    loan_amount = sum(c.loan_amount for c in signed)
-    paid_total = 0.0
-    outstanding = 0.0
-    for c in signed:
-        paid = sum((s.paid_amount or 0) for s in c.schedules if s.status == "paid")
-        paid_total += paid
-        if c.status in ("active", "overdue"):
-            outstanding += max(c.loan_amount - paid, 0)
+    contracts_total = db.query(func.count(Contract.id)).filter(*con_conds).scalar() or 0
+    pending_sign_n = db.query(func.count(Contract.id)).filter(
+        Contract.status == "pending_sign", *con_conds).scalar() or 0
+    signed_n = contracts_total - pending_sign_n
+    loan_amount = db.query(func.coalesce(func.sum(Contract.loan_amount), 0)).filter(
+        Contract.status != "pending_sign", *con_conds).scalar() or 0
 
-    overdue_n = 0
-    overdue_amount = 0.0
-    for c in f_contracts:
-        days, unpaid = contract_overdue_info(c, today)
-        if days > 0 and unpaid > 0:
-            overdue_n += 1
-            overdue_amount += unpaid
-    overdue_rate = round(overdue_n / len(signed) * 100, 1) if signed else 0.0
+    paid_sched = db.query(func.coalesce(func.sum(RepaymentSchedule.paid_amount), 0)).join(
+        Contract, Contract.id == RepaymentSchedule.contract_id
+    ).filter(
+        RepaymentSchedule.status == "paid",
+        Contract.status != "pending_sign",
+        *con_conds,
+    ).scalar() or 0
+    no_sched = ~exists(select(RepaymentSchedule.id).where(
+        RepaymentSchedule.contract_id == Contract.id))
+    settled_repay = db.query(func.coalesce(func.sum(Contract.total_repay), 0)).filter(
+        Contract.status == "settled", no_sched, *con_conds).scalar() or 0
+    paid_total = float(paid_sched) + float(settled_repay)
+
+    active_principal = db.query(func.coalesce(func.sum(Contract.loan_amount), 0)).filter(
+        Contract.status.in_(["active", "overdue"]), *con_conds).scalar() or 0
+    active_paid = db.query(func.coalesce(func.sum(RepaymentSchedule.paid_amount), 0)).join(
+        Contract, Contract.id == RepaymentSchedule.contract_id
+    ).filter(
+        Contract.status.in_(["active", "overdue"]),
+        RepaymentSchedule.status == "paid",
+        *con_conds,
+    ).scalar() or 0
+    outstanding = max(float(active_principal) - float(active_paid), 0)
+
+    overdue_rows = (
+        db.query(
+            RepaymentSchedule.contract_id,
+            func.sum(RepaymentSchedule.total - func.coalesce(RepaymentSchedule.paid_amount, 0)),
+        )
+        .join(Contract, Contract.id == RepaymentSchedule.contract_id)
+        .filter(
+            RepaymentSchedule.status.in_(["failed", "overdue"]),
+            RepaymentSchedule.due_date < today,
+            *con_conds,
+        )
+        .group_by(RepaymentSchedule.contract_id)
+        .all()
+    )
+    overdue_n = sum(1 for _, unpaid in overdue_rows if (unpaid or 0) > 0)
+    overdue_amount = sum((unpaid or 0) for _, unpaid in overdue_rows if (unpaid or 0) > 0)
+    overdue_rate = round(overdue_n / signed_n * 100, 1) if signed_n else 0.0
+
+    t_conds = []
+    if start_dt:
+        t_conds += [ServiceTicket.created_at >= start_dt, ServiceTicket.created_at <= end_dt]
+    if city != "全部" or car_model != "全部":
+        tq = db.query(ServiceTicket).join(Contract, Contract.id == ServiceTicket.contract_id)
+        if city != "全部":
+            t_conds.append(Contract.city == city)
+        if car_model != "全部":
+            t_conds.append(Contract.car_model == car_model)
+    else:
+        tq = db.query(ServiceTicket)
+    tickets_n = tq.filter(*t_conds).count()
+    tickets_processing = tq.filter(*t_conds, ServiceTicket.status != "closed").count()
+
+    c_conds = []
+    if start_dt:
+        c_conds += [CollectionTask.created_at >= start_dt, CollectionTask.created_at <= end_dt]
+    if city != "全部":
+        c_conds.append(Contract.city == city)
+    if car_model != "全部":
+        c_conds.append(Contract.car_model == car_model)
+    collection_tasks = (
+        db.query(func.count(CollectionTask.id))
+        .join(Contract, Contract.id == CollectionTask.contract_id)
+        .filter(*c_conds).scalar() or 0
+    )
 
     kpis = {
-        "applications": len(f_loans),
+        "applications": applications,
         "pending": pending_n,
         "approved": approved_n,
         "rejected": rejected_n,
         "approval_rate": approval_rate,
-        "contracts": len(f_contracts),
+        "contracts": contracts_total,
         "pending_sign": pending_sign_n,
-        "loan_amount": round(loan_amount, 2),
+        "loan_amount": round(float(loan_amount), 2),
         "paid_amount": round(paid_total, 2),
         "outstanding": round(outstanding, 2),
         "overdue_contracts": overdue_n,
         "overdue_rate": overdue_rate,
-        "overdue_amount": round(overdue_amount, 2),
-        "tickets": len(f_tickets),
-        "tickets_processing": sum(1 for t in f_tickets if t.status != "closed"),
-        "collection_tasks": len(f_tasks),
+        "overdue_amount": round(float(overdue_amount), 2),
+        "tickets": tickets_n,
+        "tickets_processing": tickets_processing,
+        "collection_tasks": collection_tasks,
     }
 
     # ---------- 趋势（折线图） ----------
     keys, labels = [], []
     if range_ == "all":
-        dates = [
-            a.created_at.date() for a in loans
-            if (city == "全部" or a.city == city) and (car_model == "全部" or a.car_model == car_model)
-        ] + [
-            c.disbursed_at for c in contracts
-            if (city == "全部" or c.city == city) and (car_model == "全部" or c.car_model == car_model)
-        ]
-        start_d = min(dates) if dates else today
+        e1 = db.query(func.min(LoanApplication.created_at)).filter(*l_base).scalar()
+        e2 = db.query(func.min(Contract.disbursed_at)).filter(*c_base).scalar()
+        candidates = []
+        if e1:
+            candidates.append(e1.date() if isinstance(e1, datetime) else e1)
+        if e2:
+            candidates.append(e2)
+        start_d = min(candidates) if candidates else today
         y, m = start_d.year, start_d.month
         while (y, m) <= (today.year, today.month):
-            keys.append(f"{y}-{m:02d}")
-            labels.append(f"{y}-{m:02d}")
+            key = f"{y}-{m:02d}"
+            keys.append(key)
+            labels.append(key)
             m += 1
             if m > 12:
                 y, m = y + 1, 1
-
-        def key_of(d: date) -> str:
-            return f"{d.year}-{d.month:02d}"
+        app_rows = (
+            db.query(func.strftime("%Y-%m", LoanApplication.created_at), func.count(LoanApplication.id))
+            .filter(*loan_conds)
+            .group_by(func.strftime("%Y-%m", LoanApplication.created_at)).all()
+        )
+        con_rows = (
+            db.query(
+                func.strftime("%Y-%m", Contract.disbursed_at),
+                func.count(Contract.id),
+                func.coalesce(func.sum(Contract.loan_amount), 0),
+            )
+            .filter(Contract.status != "pending_sign", *con_conds)
+            .group_by(func.strftime("%Y-%m", Contract.disbursed_at)).all()
+        )
     else:
         for i in range(span):
             d = start + timedelta(days=i)
-            keys.append(d)
+            keys.append(d.isoformat())
             labels.append(d.strftime("%m-%d"))
+        app_rows = (
+            db.query(func.date(LoanApplication.created_at), func.count(LoanApplication.id))
+            .filter(*loan_conds)
+            .group_by(func.date(LoanApplication.created_at)).all()
+        )
+        con_rows = (
+            db.query(
+                func.date(Contract.disbursed_at),
+                func.count(Contract.id),
+                func.coalesce(func.sum(Contract.loan_amount), 0),
+            )
+            .filter(Contract.status != "pending_sign", *con_conds)
+            .group_by(func.date(Contract.disbursed_at)).all()
+        )
 
-        def key_of(d: date) -> date:
-            return d
-
-    app_map = Counter(key_of(a.created_at.date()) for a in f_loans)
-    con_map = Counter(key_of(c.disbursed_at) for c in signed)
-    amt_map = defaultdict(float)
-    for c in signed:
-        amt_map[key_of(c.disbursed_at)] += c.loan_amount
+    app_map = {k: v for k, v in app_rows}
+    con_map = {k: v for k, v, _ in con_rows}
+    amt_map = {k: v for k, _, v in con_rows}
     trend = [
         {
             "label": label,
             "applications": app_map.get(k, 0),
             "contracts": con_map.get(k, 0),
-            "loan_amount": round(amt_map.get(k, 0.0), 2),
+            "loan_amount": round(float(amt_map.get(k, 0) or 0), 2),
         }
         for k, label in zip(keys, labels)
     ]
 
     # ---------- 申请状态分布（饼图） ----------
-    status_counts = Counter(a.status for a in f_loans)
     status_pie = [
         {"name": label, "value": status_counts.get(k, 0)}
         for k, label in STATUS_LABELS
@@ -195,21 +251,36 @@ def analytics(
     ]
 
     # ---------- 车型业务量（柱状图） ----------
+    all_models = [m for (m,) in db.query(LoanApplication.car_model).distinct().all() if m]
+    models = [m for m in CAR_MODELS if m in all_models] + sorted(
+        m for m in all_models if m not in CAR_MODELS)
+    app_by_model = dict(
+        db.query(LoanApplication.car_model, func.count(LoanApplication.id))
+        .filter(*loan_conds).group_by(LoanApplication.car_model).all()
+    )
+    con_by_model = dict(
+        db.query(Contract.car_model, func.count(Contract.id))
+        .filter(*con_conds).group_by(Contract.car_model).all()
+    )
     model_bar = [
         {
             "name": m,
-            "applications": sum(1 for a in f_loans if a.car_model == m),
-            "contracts": sum(1 for c in f_contracts if c.car_model == m),
+            "applications": app_by_model.get(m, 0),
+            "contracts": con_by_model.get(m, 0),
         }
         for m in models
     ]
 
     # ---------- 城市放款分布（地图） ----------
-    city_apps = Counter(a.city for a in f_loans)
-    city_amt = defaultdict(float)
-    for c in signed:
-        city_amt[c.city] += c.loan_amount
-
+    city_apps = dict(
+        db.query(LoanApplication.city, func.count(LoanApplication.id))
+        .filter(*loan_conds).group_by(LoanApplication.city).all()
+    )
+    city_amt = dict(
+        db.query(Contract.city, func.coalesce(func.sum(Contract.loan_amount), 0))
+        .filter(Contract.status != "pending_sign", *con_conds)
+        .group_by(Contract.city).all()
+    )
     map_cities = []
     prov_amt = defaultdict(float)
     for name in sorted(set(city_apps) | set(city_amt)):
@@ -217,16 +288,17 @@ def analytics(
         if not coord:
             continue
         lng, lat, prov = coord
-        amount = round(city_amt.get(name, 0.0), 2)
+        amount = float(city_amt.get(name, 0) or 0)
         map_cities.append({
             "name": name, "lng": lng, "lat": lat,
-            "value": amount, "applications": city_apps.get(name, 0),
+            "value": round(amount, 2), "applications": int(city_apps.get(name, 0)),
         })
         prov_amt[prov] += amount
     map_provinces = [
         {"name": p, "value": round(v, 2)} for p, v in prov_amt.items()
     ]
 
+    cities = sorted(c for (c,) in db.query(LoanApplication.city).distinct().all() if c)
     return {
         "filters": {"range": range_, "city": city, "car_model": car_model},
         "options": {"cities": cities, "car_models": models},

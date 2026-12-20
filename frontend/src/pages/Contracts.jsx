@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
-import { Modal, Tag } from '../components/ui'
+import { Modal, Tag, Pager } from '../components/ui'
 import { useToast } from '../components/toast'
 import { money, CONTRACT_STATUS, SCHEDULE_STATUS, maskPhone } from '../utils'
 
 export default function Contracts() {
   const toast = useToast()
   const [list, setList] = useState([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [stats, setStats] = useState(null)
   const [detail, setDetail] = useState(null)
-  const [dash, setDash] = useState(null)
   const [logs, setLogs] = useState([])
   const [showDeduct, setShowDeduct] = useState(false)
   const [running, setRunning] = useState(false)
@@ -20,9 +22,12 @@ export default function Contracts() {
   const [confirmSign, setConfirmSign] = useState(null)  // 待确认签署的合同
   const [filter, setFilter] = useState('all')  // 合同列表筛选：all / active / due / paid / overdue
 
-  const loadList = async () => {
-    const items = await api.get('/contracts')
-    setList(items)
+  const loadList = async (pg = page, flt = filter) => {
+    const res = await api.get(`/contracts?page=${pg}&page_size=20&filter=${flt}`)
+    setList(res.items)
+    setTotal(res.total)
+    setStats(res.stats)
+    setPage(res.page)
   }
   const loadDetail = async (id) => {
     const d = await api.get(`/contracts/${id}`)
@@ -37,10 +42,10 @@ export default function Contracts() {
       toast(e.message)
     }
   }
-  const loadDash = () => api.get('/dashboard').then(setDash)
   const loadPendingApps = () => api.get('/contract-applications').then(setPendingApps)
 
-  useEffect(() => { loadList(); loadDash(); loadPendingApps() }, [])
+  useEffect(() => { loadList(page, filter) }, [page, filter])
+  useEffect(() => { loadPendingApps() }, [])
 
   const openGenerate = async () => {
     await loadPendingApps()
@@ -53,8 +58,9 @@ export default function Contracts() {
       const c = await api.post(`/contract-applications/${app.id}/generate`)
       toast(`已为 ${c.customer_name} 生成合同 ${c.contract_no} 及还款计划`)
       setShowGen(false)
-      await loadList()
-      loadDash()
+      if (filter !== 'all') setFilter('all')
+      if (page !== 1) setPage(1)
+      await loadList(1, 'all')
       loadPendingApps()
     } catch (e) {
       toast(e.message)
@@ -75,7 +81,7 @@ export default function Contracts() {
       const res = await api.post('/jobs/daily-deduction')
       toast(`今日扣款完成：应扣 ${res.total_count} 笔，成功 ${res.success_count} 笔，失败 ${res.failed_count} 笔`)
       setLogs(await api.get('/deductions/today'))
-      loadList(); loadDash()
+      loadList(page, filter)
     } catch (e) {
       toast(e.message)
     } finally {
@@ -91,9 +97,8 @@ export default function Contracts() {
       await api.post(`/contracts/${target.id}/sign`)
       toast(`合同 ${target.contract_no} 已签署，状态变更为正常`)
       setConfirmSign(null)
-      await loadList()
+      await loadList(page, filter)
       if (showPlan && detail?.id === target.id) await loadDetail(target.id)
-      loadDash()
     } catch (e) {
       toast(e.message)
     } finally {
@@ -105,25 +110,14 @@ export default function Contracts() {
     setShowPlan(false)
   }
 
-  const activeCount = list.filter((c) => ['active', 'overdue'].includes(c.status)).length
-  const balance = list.filter((c) => c.status !== 'pending_sign' && c.status !== 'settled')
-    .reduce((s, c) => s + (c.loan_amount - c.paid_amount), 0)
-
+  const st = stats || { all: 0, active: 0, balance: 0, due: 0, due_amount: 0, paid: 0, failed_today: 0, overdue: 0, overdue_amount: 0 }
   const FILTERS = [
-    { key: 'all', title: '全部合同', value: list.length, sub: '点击查看全部合同', color: undefined },
-    { key: 'active', title: '生效合同', value: activeCount, sub: `在贷余额 ${money(balance)}`, color: undefined },
-    { key: 'due', title: '今日应扣款', value: dash ? `${dash.today_due_count} 笔` : '—', sub: `合计 ${money(dash ? dash.today_due_amount : 0)}`, color: undefined },
-    { key: 'paid', title: '今日扣款成功', value: dash ? dash.today_paid_count : '—', sub: `成功率 ${dash && dash.today_due_count ? Math.round((dash.today_paid_count / dash.today_due_count) * 1000) / 10 : 0}%`, color: 'var(--ok)' },
-    { key: 'overdue', title: '扣款失败 / 逾期', value: dash ? `${dash.today_failed_count} / ${dash.overdue_count}` : '—', sub: `未还金额 ${money(dash ? dash.overdue_amount : 0)}`, color: 'var(--bad)' },
+    { key: 'all', title: '全部合同', value: st.all.toLocaleString(), sub: '点击查看全部合同', color: undefined },
+    { key: 'active', title: '生效合同', value: st.active.toLocaleString(), sub: `在贷余额 ${money(st.balance)}`, color: undefined },
+    { key: 'due', title: '今日应扣款', value: `${st.due} 笔`, sub: `合计 ${money(st.due_amount)}`, color: undefined },
+    { key: 'paid', title: '今日扣款成功', value: st.paid, sub: `成功率 ${st.due ? Math.round((st.paid / st.due) * 1000) / 10 : 0}%`, color: 'var(--ok)' },
+    { key: 'overdue', title: '扣款失败 / 逾期', value: `${st.failed_today} / ${st.overdue}`, sub: `未还金额 ${money(st.overdue_amount)}`, color: 'var(--bad)' },
   ]
-  const MATCH = {
-    all: () => true,
-    active: (c) => ['active', 'overdue'].includes(c.status),
-    due: (c) => c.due_today,
-    paid: (c) => c.today_paid,
-    overdue: (c) => c.overdue_days > 0 || c.today_failed,
-  }
-  const shown = list.filter(MATCH[filter] || MATCH.all)
   const filterLabel = FILTERS.find((f) => f.key === filter)?.title || '全部合同'
 
   return (
@@ -141,7 +135,7 @@ export default function Contracts() {
           <div
             key={f.key}
             className="card kpi"
-            onClick={() => setFilter(f.key)}
+            onClick={() => { setFilter(f.key); setPage(1) }}
             title="点击筛选合同列表"
             style={{
               cursor: 'pointer', transition: '.15s',
@@ -161,14 +155,14 @@ export default function Contracts() {
           <h3>合同列表</h3>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
             <span className="tag info">当前筛选：{filterLabel}</span>
-            <span className="hint">共 {shown.length} 份{filter !== 'all' ? ` / 全部 ${list.length} 份` : ''}</span>
+            <span className="hint">共 {total.toLocaleString()} 份{filter !== 'all' ? ` / 全部 ${st.all.toLocaleString()} 份` : ''}</span>
           </div>
         </div>
         <table>
           <thead><tr><th>合同号</th><th>客户</th><th>产品</th><th>贷款金额</th><th>期限</th><th>月供</th><th>放款日</th><th>状态</th><th>操作</th></tr></thead>
           <tbody>
-            {shown.length === 0 && <tr><td colSpan={9} className="empty">{list.length === 0 ? '暂无合同' : `暂无「${filterLabel}」的合同`}</td></tr>}
-            {shown.map((c) => (
+            {list.length === 0 && <tr><td colSpan={9} className="empty">{filter === 'all' ? '暂无合同' : `暂无「${filterLabel}」的合同`}</td></tr>}
+            {list.map((c) => (
               <tr key={c.id} onClick={() => openPlan(c)} style={{ cursor: 'pointer', background: showPlan && detail?.id === c.id ? '#f7faff' : undefined }}>
                 <td className="mono">{c.contract_no}</td>
                 <td>{c.customer_name}</td>
@@ -188,6 +182,7 @@ export default function Contracts() {
             ))}
           </tbody>
         </table>
+        <Pager page={page} pageSize={20} total={total} onChange={setPage} />
       </div>
 
       {showPlan && detail && (

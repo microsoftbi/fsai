@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
-import { Modal, Tag, Field } from '../components/ui'
+import { Modal, Tag, Field, Pager } from '../components/ui'
 import { useToast } from '../components/toast'
 import { money, TASK_STATUS, CONTRACT_STATUS, SCHEDULE_STATUS, maskPhone } from '../utils'
 
@@ -38,6 +38,11 @@ export default function Service({ user }) {
   const [q, setQ] = useState('')
   const [result, setResult] = useState(null)
   const [tickets, setTickets] = useState([])
+  const [ticketsTotal, setTicketsTotal] = useState(0)
+  const [ticketsAll, setTicketsAll] = useState(0)
+  const [ticketsProcessing, setTicketsProcessing] = useState(0)
+  const [ticketPage, setTicketPage] = useState(1)
+  const [contractTickets, setContractTickets] = useState([])
   const [modal, setModal] = useState(null)
   const [closing, setClosing] = useState(null)
   const [confirmClose, setConfirmClose] = useState(null)
@@ -64,14 +69,26 @@ export default function Service({ user }) {
 
   const openContractDetail = async (id) => {
     try {
-      setContractDetail(await api.get(`/contracts/${id}`))
+      const [detail, history] = await Promise.all([
+        api.get(`/contracts/${id}`),
+        api.get(`/service/tickets?contract_id=${id}&page_size=100`),
+      ])
+      setContractTickets(history.items || [])
+      setContractDetail(detail)
     } catch (e) {
       toast(e.message)
     }
   }
 
-  const loadTickets = () => api.get('/service/tickets').then(setTickets)
-  useEffect(() => { loadTickets() }, [])
+  const loadTickets = async (pg = ticketPage, st = ticketStatus) => {
+    const res = await api.get(`/service/tickets?page=${pg}&page_size=20&status=${encodeURIComponent(st)}`)
+    setTickets(res.items)
+    setTicketsTotal(res.total)
+    setTicketsAll(res.total_all)
+    setTicketsProcessing(res.processing)
+    setTicketPage(res.page)
+  }
+  useEffect(() => { loadTickets(1, '') }, [])
 
   const search = async (keyword) => {
     const kw = keyword !== undefined ? keyword : q
@@ -120,7 +137,8 @@ export default function Service({ user }) {
       toast('服务工单已创建')
       setModal(null)
       setTab('tickets')
-      loadTickets()
+      setTicketStatus('')
+      loadTickets(1, '')
     } catch (e) { toast(e.message) } finally { setSaving(false) }
   }
 
@@ -131,13 +149,13 @@ export default function Service({ user }) {
       await api.put(`/service/tickets/${closing.id}`, { status: 'closed', result: closeResult.trim() })
       toast('工单已办结')
       setClosing(null)
-      loadTickets()
+      loadTickets(ticketPage, ticketStatus)
     } catch (e) { toast(e.message) } finally { setSaving(false) }
   }
 
   const c = result?.contracts?.[0]
   const contractList = result?.contracts || []
-  const historyTickets = contractDetail ? tickets.filter((t) => t.contract_id === contractDetail.id) : []
+  const historyTickets = contractDetail ? contractTickets : []
 
   return (
     <div>
@@ -162,8 +180,8 @@ export default function Service({ user }) {
             }}
           >
             {label}
-            {key === 'tickets' && tickets.length > 0 && (
-              <span className="nav-badge" style={{ marginLeft: 6, background: 'var(--brand)', verticalAlign: '1px' }}>{tickets.length}</span>
+            {key === 'tickets' && ticketsAll > 0 && (
+              <span className="nav-badge" style={{ marginLeft: 6, background: 'var(--brand)', verticalAlign: '1px' }}>{ticketsAll}</span>
             )}
           </div>
         ))}
@@ -233,8 +251,8 @@ export default function Service({ user }) {
           <div className="card-head">
             <h3>服务工单列表</h3>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-              <span className="hint">共 {tickets.length} 单 · 处理中 {tickets.filter((t) => t.status === 'processing').length} 单</span>
-              <select className="input" style={{ width: 130, height: 30 }} value={ticketStatus} onChange={(e) => setTicketStatus(e.target.value)}>
+              <span className="hint">共 {ticketsAll} 单 · 处理中 {ticketsProcessing} 单</span>
+              <select className="input" style={{ width: 130, height: 30 }} value={ticketStatus} onChange={(e) => { const v = e.target.value; setTicketStatus(v); setTicketPage(1); loadTickets(1, v) }}>
                 <option value="">全部状态</option>
                 {Object.entries(TASK_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
               </select>
@@ -243,8 +261,8 @@ export default function Service({ user }) {
           <table>
             <thead><tr><th>工单号</th><th>客户</th><th>关联合同</th><th>咨询类型</th><th>渠道</th><th>受理人</th><th>创建时间</th><th>状态</th><th>操作</th></tr></thead>
             <tbody>
-              {tickets.filter((t) => !ticketStatus || t.status === ticketStatus).length === 0 && <tr><td colSpan={9} className="empty">暂无服务工单</td></tr>}
-              {tickets.filter((t) => !ticketStatus || t.status === ticketStatus).map((t) => (
+              {tickets.length === 0 && <tr><td colSpan={9} className="empty">暂无服务工单</td></tr>}
+              {tickets.map((t) => (
                 <tr key={t.id}>
                   <td><button className="btn sm link mono" style={{ padding: 0 }} onClick={() => openTicketDetail(t)}>{t.ticket_no}</button></td>
                   <td>{t.customer_name}</td>
@@ -263,6 +281,9 @@ export default function Service({ user }) {
               ))}
             </tbody>
           </table>
+          <div className="card-body" style={{ paddingTop: 0 }}>
+            <Pager page={ticketPage} pageSize={20} total={ticketsTotal} onChange={(p) => loadTickets(p, ticketStatus)} />
+          </div>
         </div>
       )}
 

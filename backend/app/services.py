@@ -3,7 +3,7 @@ import hashlib
 from datetime import date, datetime, timedelta
 from typing import List
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from .models import (
     Contract, RepaymentSchedule, DeductionLog, CollectionTask, CollectionRecord,
@@ -56,13 +56,19 @@ def build_schedule(principal: float, annual_rate: float, term: int, first_due: d
 def next_no(db: Session, column, prefix: str) -> str:
     day = datetime.now().strftime("%Y%m%d")
     full_prefix = f"{prefix}{day}"
-    rows = db.query(column).filter(column.like(full_prefix + "%")).all()
+    row = (
+        db.query(column)
+        .filter(column >= full_prefix, column < full_prefix + "\uffff")
+        .order_by(column.desc())
+        .limit(1)
+        .first()
+    )
     max_seq = 0
-    for (val,) in rows:
+    if row:
         try:
-            max_seq = max(max_seq, int(str(val)[len(full_prefix):]))
+            max_seq = int(str(row[0])[len(full_prefix):])
         except ValueError:
-            pass
+            max_seq = 0
     return f"{full_prefix}{max_seq + 1:03d}"
 
 
@@ -127,8 +133,12 @@ def run_daily_deduction(db: Session, today: date = None) -> dict:
     )
     success = failed = 0
     total_amount = 0.0
+    contract_ids = list({sch.contract_id for sch in items})
+    contracts = {
+        c.id: c for c in db.query(Contract).filter(Contract.id.in_(contract_ids)).all()
+    } if contract_ids else {}
     for sch in items:
-        contract = db.get(Contract, sch.contract_id)
+        contract = contracts.get(sch.contract_id) or db.get(Contract, sch.contract_id)
         total_amount += sch.total
         sch.attempts = (sch.attempts or 0) + 1
         ok, reason = _simulate_deduct(contract.contract_no, sch.period_no)
@@ -151,7 +161,7 @@ def run_daily_deduction(db: Session, today: date = None) -> dict:
             ))
             failed += 1
     db.flush()
-    refresh_contract_status(db)
+    refresh_contract_status(db, contract_ids)
     sync_collections(db, today)
     return {
         "date": today.isoformat(),
@@ -162,9 +172,14 @@ def run_daily_deduction(db: Session, today: date = None) -> dict:
     }
 
 
-def refresh_contract_status(db: Session):
+def refresh_contract_status(db: Session, contract_ids=None):
     today = date.today()
-    contracts = db.query(Contract).all()
+    q = db.query(Contract)
+    if contract_ids is not None:
+        if not contract_ids:
+            return
+        q = q.filter(Contract.id.in_(list(contract_ids)))
+    contracts = q.options(selectinload(Contract.schedules)).all()
     for c in contracts:
         schs = c.schedules
         if not schs:
@@ -202,9 +217,26 @@ def strategy_for_days(days: int) -> str:
 
 
 def sync_collections(db: Session, today: date = None):
-    """根据合同逾期情况自动创建 / 更新 / 关闭催收任务。"""
+    """根据合同逾期情况自动创建 / 更新 / 关闭催收任务（仅处理存在逾期或未关闭任务的合同）。"""
     today = today or date.today()
-    contracts = db.query(Contract).all()
+    candidate_ids = {
+        cid for (cid,) in db.query(RepaymentSchedule.contract_id)
+        .filter(RepaymentSchedule.status.in_(["failed", "overdue"]))
+        .distinct().all()
+    }
+    candidate_ids |= {
+        cid for (cid,) in db.query(CollectionTask.contract_id)
+        .filter(CollectionTask.status != "done")
+        .distinct().all()
+    }
+    if not candidate_ids:
+        return
+    contracts = (
+        db.query(Contract)
+        .filter(Contract.id.in_(list(candidate_ids)))
+        .options(selectinload(Contract.schedules))
+        .all()
+    )
     for c in contracts:
         days, unpaid = contract_overdue_info(c, today)
         task = (
@@ -276,6 +308,8 @@ def ser_application(a: LoanApplication):
         "education": a.education, "marital_status": a.marital_status,
         "has_house": a.has_house, "has_overdue_credit": a.has_overdue_credit,
         "has_children": a.has_children,
+        "monthly_income": a.monthly_income or 0,
+        "employer": a.employer or "", "occupation": a.occupation or "",
         "product_id": a.product_id, "product_name": a.product_name,
         "car_model": a.car_model, "car_price": a.car_price,
         "annual_rate": a.annual_rate, "term_months": a.term_months,
@@ -302,9 +336,38 @@ def ser_schedule(s: RepaymentSchedule):
     }
 
 
+def virtual_schedule_rows(c: Contract):
+    """已结清的历史合同未存储逐期计划时，按合同参数还原还款计划。"""
+    rows, _ = build_schedule(c.loan_amount, c.annual_rate, c.term_months, c.first_due_date)
+    for r in rows:
+        yield {
+            "id": -r["period_no"], "contract_id": c.id, "period_no": r["period_no"],
+            "due_date": r["due_date"].isoformat(), "principal": r["principal"],
+            "interest": r["interest"], "total": r["total"], "paid_amount": r["total"],
+            "paid_at": datetime.combine(r["due_date"], datetime.min.time()).replace(hour=8).strftime("%Y-%m-%d %H:%M"),
+            "status": "paid", "fail_reason": None, "attempts": 1,
+        }
+
+
 def ser_contract(c: Contract, today: date = None):
     today = today or date.today()
     schs = c.schedules
+    if not schs and c.status == "settled":
+        return {
+            "due_today": False, "today_paid": False, "today_failed": False,
+            "id": c.id, "contract_no": c.contract_no, "application_id": c.application_id,
+            "customer_name": c.customer_name, "id_card": c.id_card, "phone": c.phone,
+            "city": c.city, "product_name": c.product_name, "car_model": c.car_model,
+            "loan_amount": c.loan_amount, "annual_rate": c.annual_rate,
+            "term_months": c.term_months, "monthly_payment": c.monthly_payment,
+            "total_interest": c.total_interest, "total_repay": c.total_repay,
+            "first_due_date": c.first_due_date.isoformat(),
+            "disbursed_at": c.disbursed_at.isoformat(),
+            "status": c.status,
+            "signed_at": c.signed_at.strftime("%Y-%m-%d %H:%M") if c.signed_at else None,
+            "paid_periods": c.term_months, "paid_amount": round(c.total_repay, 2),
+            "unpaid_amount": 0.0, "overdue_days": 0, "next_due": None,
+        }
     paid = [s for s in schs if s.status == "paid"]
     days, unpaid = contract_overdue_info(c, today)
     due_today = [s for s in schs if s.due_date == today]

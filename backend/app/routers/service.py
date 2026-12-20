@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_user
@@ -14,9 +14,25 @@ router = APIRouter(prefix="/api/service", tags=["service"])
 
 
 @router.get("/tickets")
-def list_tickets(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    items = db.query(ServiceTicket).order_by(ServiceTicket.id.desc()).all()
-    return [ser_ticket(t) for t in items]
+def list_tickets(status: str = "", contract_id: int = 0, page: int = 1, page_size: int = 20,
+                 db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    page = max(1, page)
+    page_size = min(max(1, page_size), 200)
+    q = db.query(ServiceTicket)
+    if contract_id:
+        q = q.filter(ServiceTicket.contract_id == contract_id)
+    if status in ("processing", "closed"):
+        q = q.filter(ServiceTicket.status == status)
+    total = q.count()
+    items = q.order_by(ServiceTicket.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
+    total_all = db.query(func.count(ServiceTicket.id)).scalar() or 0
+    processing = db.query(func.count(ServiceTicket.id)).filter(
+        ServiceTicket.status == "processing").scalar() or 0
+    return {
+        "items": [ser_ticket(t) for t in items],
+        "total": total, "total_all": total_all, "processing": processing,
+        "page": page, "page_size": page_size,
+    }
 
 
 @router.post("/tickets")
@@ -77,6 +93,7 @@ def lookup_customer(q: str = "", db: Session = Depends(get_db),
             Contract.customer_name.like(like),
         ))
         .order_by(Contract.id.desc())
+        .limit(50)
         .all()
     )
     app = (

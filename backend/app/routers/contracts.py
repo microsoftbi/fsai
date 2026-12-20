@@ -1,7 +1,7 @@
-from datetime import date, datetime
+from datetime import date, datetime, time as dtime
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import or_
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from ..auth import get_current_user, require_roles
@@ -11,7 +11,7 @@ from ..models import (
 )
 from ..services import (
     run_daily_deduction, ser_contract, ser_schedule, ser_application, sign_contract,
-    sync_collections, create_contract_for_application,
+    sync_collections, create_contract_for_application, virtual_schedule_rows,
 )
 
 router = APIRouter(prefix="/api", tags=["contracts"])
@@ -25,6 +25,7 @@ def pending_contract_applications(db: Session = Depends(get_db),
         db.query(LoanApplication)
         .filter(LoanApplication.status == "approved")
         .order_by(LoanApplication.reviewed_at.desc())
+        .limit(200)
         .all()
     )
     return [ser_application(a) for a in items]
@@ -45,18 +46,98 @@ def generate_contract(aid: int, db: Session = Depends(get_db),
 
 
 @router.get("/contracts")
-def list_contracts(keyword: str = "", db: Session = Depends(get_db),
+def list_contracts(keyword: str = "", filter: str = "all", page: int = 1,
+                   page_size: int = 20, db: Session = Depends(get_db),
                    user: User = Depends(get_current_user)):
+    today = date.today()
+    page = max(1, page)
+    page_size = min(max(1, page_size), 100)
+
     q = db.query(Contract)
-    if keyword:
-        like = f"%{keyword}%"
+    if keyword.strip():
+        like = f"%{keyword.strip()}%"
         q = q.filter(or_(
             Contract.contract_no.like(like),
             Contract.customer_name.like(like),
             Contract.phone.like(like),
         ))
-    items = q.order_by(Contract.id.desc()).all()
-    return [ser_contract(c) for c in items]
+
+    due_sub = select(RepaymentSchedule.contract_id).where(RepaymentSchedule.due_date == today)
+    paid_sub = select(RepaymentSchedule.contract_id).where(
+        RepaymentSchedule.due_date == today, RepaymentSchedule.status == "paid")
+    overdue_sub = select(RepaymentSchedule.contract_id).where(
+        RepaymentSchedule.status.in_(["failed", "overdue"]))
+    if filter == "active":
+        q = q.filter(Contract.status.in_(["active", "overdue"]))
+    elif filter == "due":
+        q = q.filter(Contract.id.in_(due_sub))
+    elif filter == "paid":
+        q = q.filter(Contract.id.in_(paid_sub))
+    elif filter == "overdue":
+        q = q.filter(Contract.id.in_(overdue_sub))
+
+    total = q.count()
+    items = q.order_by(Contract.id.desc()).offset((page - 1) * page_size).limit(page_size).all()
+
+    # 卡片统计（不受关键词 / 筛选影响）
+    all_count = db.query(func.count(Contract.id)).scalar() or 0
+    active_count = db.query(func.count(Contract.id)).filter(
+        Contract.status.in_(["active", "overdue"])).scalar() or 0
+    paid_by_contract = (
+        db.query(
+            RepaymentSchedule.contract_id.label("cid"),
+            func.coalesce(func.sum(RepaymentSchedule.paid_amount), 0).label("paid"),
+        )
+        .filter(RepaymentSchedule.status == "paid")
+        .group_by(RepaymentSchedule.contract_id)
+        .subquery()
+    )
+    balance = db.query(func.coalesce(func.sum(
+        Contract.loan_amount - func.coalesce(paid_by_contract.c.paid, 0)
+    ), 0)).outerjoin(
+        paid_by_contract, paid_by_contract.c.cid == Contract.id
+    ).filter(Contract.status.in_(["active", "overdue"])).scalar() or 0
+
+    due_count, due_amount = db.query(
+        func.count(func.distinct(RepaymentSchedule.contract_id)),
+        func.coalesce(func.sum(RepaymentSchedule.total), 0),
+    ).filter(RepaymentSchedule.due_date == today).first()
+    paid_count = db.query(func.count(func.distinct(RepaymentSchedule.contract_id))).filter(
+        RepaymentSchedule.due_date == today, RepaymentSchedule.status == "paid").scalar() or 0
+    failed_today = db.query(func.count(func.distinct(RepaymentSchedule.contract_id))).filter(
+        RepaymentSchedule.due_date == today,
+        RepaymentSchedule.status.in_(["failed", "overdue"])).scalar() or 0
+
+    overdue_rows = (
+        db.query(
+            RepaymentSchedule.contract_id,
+            func.sum(RepaymentSchedule.total - func.coalesce(RepaymentSchedule.paid_amount, 0)).label("unpaid"),
+        )
+        .filter(RepaymentSchedule.status.in_(["failed", "overdue"]))
+        .group_by(RepaymentSchedule.contract_id)
+        .all()
+    )
+    overdue_count = sum(1 for r in overdue_rows if (r.unpaid or 0) > 0)
+    overdue_amount = sum((r.unpaid or 0) for r in overdue_rows if (r.unpaid or 0) > 0)
+
+    stats = {
+        "all": all_count,
+        "active": active_count,
+        "balance": round(balance, 2),
+        "due": due_count or 0,
+        "due_amount": round(due_amount or 0, 2),
+        "paid": paid_count,
+        "failed_today": failed_today,
+        "overdue": overdue_count,
+        "overdue_amount": round(overdue_amount, 2),
+    }
+    return {
+        "items": [ser_contract(c) for c in items],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "stats": stats,
+    }
 
 
 @router.get("/contracts/{cid}")
@@ -66,7 +147,10 @@ def get_contract(cid: int, db: Session = Depends(get_db),
     if not c:
         raise HTTPException(status_code=404, detail="合同不存在")
     data = ser_contract(c)
-    data["schedules"] = [ser_schedule(s) for s in c.schedules]
+    if not c.schedules and c.status == "settled":
+        data["schedules"] = list(virtual_schedule_rows(c))
+    else:
+        data["schedules"] = [ser_schedule(s) for s in c.schedules]
     return data
 
 
@@ -96,27 +180,33 @@ def daily_deduction(db: Session = Depends(get_db),
 def today_deductions(db: Session = Depends(get_db),
                      user: User = Depends(get_current_user)):
     today = date.today()
-    logs = (
-        db.query(DeductionLog)
-        .filter(DeductionLog.created_at >= datetime(today.year, today.month, today.day))
+    rows = (
+        db.query(
+            DeductionLog,
+            Contract.contract_no,
+            Contract.customer_name,
+            RepaymentSchedule.period_no,
+        )
+        .outerjoin(Contract, Contract.id == DeductionLog.contract_id)
+        .outerjoin(RepaymentSchedule, RepaymentSchedule.id == DeductionLog.schedule_id)
+        .filter(DeductionLog.created_at >= datetime.combine(today, dtime.min))
         .order_by(DeductionLog.id.desc())
+        .limit(2000)
         .all()
     )
-    rows = []
-    for log in logs:
-        sch = db.get(RepaymentSchedule, log.schedule_id)
-        contract = db.get(Contract, log.contract_id)
-        rows.append({
+    return [
+        {
             "id": log.id,
-            "contract_no": contract.contract_no if contract else "",
-            "customer_name": contract.customer_name if contract else "",
-            "period_no": sch.period_no if sch else 0,
+            "contract_no": contract_no or "",
+            "customer_name": customer_name or "",
+            "period_no": period_no or 0,
             "amount": log.amount,
             "status": log.status,
             "fail_reason": log.fail_reason,
             "time": log.created_at.strftime("%Y-%m-%d %H:%M"),
-        })
-    return rows
+        }
+        for log, contract_no, customer_name, period_no in rows
+    ]
 
 
 @router.post("/collections/refresh")

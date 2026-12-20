@@ -26,6 +26,9 @@ class LoanIn(BaseModel):
     has_house: bool
     has_overdue_credit: bool
     has_children: bool
+    monthly_income: float = 0
+    employer: str = ""
+    occupation: str = ""
     product_id: int
     store_name: str = ""
     loan_amount: float

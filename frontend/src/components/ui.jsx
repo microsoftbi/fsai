@@ -84,3 +84,15 @@ export const Icon = ({ name, size = 16 }) => {
     </svg>
   )
 }
+
+export function Pager({ page, pageSize, total, onChange }) {
+  if (!total) return null
+  const pages = Math.max(1, Math.ceil(total / pageSize))
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 10, padding: '10px 16px', borderTop: '1px solid var(--line)' }}>
+      <span className="sub">共 {Number(total).toLocaleString()} 条 · 第 {page} / {pages} 页</span>
+      <button className="btn sm" disabled={page <= 1} onClick={() => onChange(page - 1)}>上一页</button>
+      <button className="btn sm" disabled={page >= pages} onClick={() => onChange(page + 1)}>下一页</button>
+    </div>
+  )
+}

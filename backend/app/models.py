@@ -46,27 +46,30 @@ class LoanApplication(Base):
     id = Column(Integer, primary_key=True)
     app_no = Column(String(30), unique=True, nullable=False)
     customer_name = Column(String(50), nullable=False)
-    id_card = Column(String(30), nullable=False)
-    phone = Column(String(20), nullable=False)
-    city = Column(String(50), nullable=False)
+    id_card = Column(String(30), nullable=False, index=True)
+    phone = Column(String(20), nullable=False, index=True)
+    city = Column(String(50), nullable=False, index=True)
     education = Column(String(20), nullable=False)
     marital_status = Column(String(20), nullable=False)
     has_house = Column(Boolean, default=False)
     has_overdue_credit = Column(Boolean, default=False)
     has_children = Column(Boolean, default=False)
+    monthly_income = Column(Float, default=0)        # 月收入（元）
+    employer = Column(String(100), default="")       # 工作单位
+    occupation = Column(String(50), default="")      # 职业
     product_id = Column(Integer, ForeignKey("products.id"))
     product_name = Column(String(80))
-    car_model = Column(String(30))
+    car_model = Column(String(30), index=True)
     car_price = Column(Float, default=0)
     annual_rate = Column(Float, default=0)
     term_months = Column(Integer, default=0)
     store_name = Column(String(100), default="")
     loan_amount = Column(Float, default=0)
     down_payment_ratio = Column(Float, default=0)
-    status = Column(String(20), default="pending")     # pending / approved / rejected / contracted
+    status = Column(String(20), default="pending", index=True)     # pending / approved / rejected / contracted
     created_by = Column(String(50), default="")
-    created_at = Column(DateTime, default=datetime.now)
-    submitted_at = Column(DateTime, default=datetime.now)
+    created_at = Column(DateTime, default=datetime.now, index=True)
+    submitted_at = Column(DateTime, default=datetime.now, index=True)
     reviewer_name = Column(String(50), nullable=True)
     reviewed_at = Column(DateTime, nullable=True)
     review_comment = Column(Text, nullable=True)
@@ -78,13 +81,13 @@ class Contract(Base):
     __tablename__ = "contracts"
     id = Column(Integer, primary_key=True)
     contract_no = Column(String(30), unique=True, nullable=False)
-    application_id = Column(Integer, ForeignKey("loan_applications.id"), nullable=True)
+    application_id = Column(Integer, ForeignKey("loan_applications.id"), nullable=True, index=True)
     customer_name = Column(String(50), nullable=False)
-    id_card = Column(String(30), default="")
-    phone = Column(String(20), default="")
-    city = Column(String(50), default="")
+    id_card = Column(String(30), default="", index=True)
+    phone = Column(String(20), default="", index=True)
+    city = Column(String(50), default="", index=True)
     product_name = Column(String(80), default="")
-    car_model = Column(String(30), default="")
+    car_model = Column(String(30), default="", index=True)
     loan_amount = Column(Float, nullable=False)
     annual_rate = Column(Float, nullable=False)
     term_months = Column(Integer, nullable=False)
@@ -92,8 +95,8 @@ class Contract(Base):
     total_interest = Column(Float, nullable=False)
     total_repay = Column(Float, nullable=False)
     first_due_date = Column(Date, nullable=False)
-    disbursed_at = Column(Date, nullable=False)
-    status = Column(String(20), default="pending_sign")  # pending_sign / active / overdue / settled
+    disbursed_at = Column(Date, nullable=False, index=True)
+    status = Column(String(20), default="pending_sign", index=True)  # pending_sign / active / overdue / settled
     signed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.now)
 
@@ -108,15 +111,15 @@ class Contract(Base):
 class RepaymentSchedule(Base):
     __tablename__ = "repayment_schedules"
     id = Column(Integer, primary_key=True)
-    contract_id = Column(Integer, ForeignKey("contracts.id"), nullable=False)
+    contract_id = Column(Integer, ForeignKey("contracts.id"), nullable=False, index=True)
     period_no = Column(Integer, nullable=False)
-    due_date = Column(Date, nullable=False)
+    due_date = Column(Date, nullable=False, index=True)
     principal = Column(Float, nullable=False)
     interest = Column(Float, nullable=False)
     total = Column(Float, nullable=False)
     paid_amount = Column(Float, default=0)
     paid_at = Column(DateTime, nullable=True)
-    status = Column(String(20), default="pending")  # pending / paid / failed / overdue
+    status = Column(String(20), default="pending", index=True)  # pending / paid / failed / overdue
     fail_reason = Column(String(100), nullable=True)
     attempts = Column(Integer, default=0)
 
@@ -126,28 +129,28 @@ class RepaymentSchedule(Base):
 class DeductionLog(Base):
     __tablename__ = "deduction_logs"
     id = Column(Integer, primary_key=True)
-    contract_id = Column(Integer, ForeignKey("contracts.id"), nullable=False)
+    contract_id = Column(Integer, ForeignKey("contracts.id"), nullable=False, index=True)
     schedule_id = Column(Integer, ForeignKey("repayment_schedules.id"), nullable=False)
     amount = Column(Float, nullable=False)
     status = Column(String(20), nullable=False)  # success / failed
     fail_reason = Column(String(100), nullable=True)
-    created_at = Column(DateTime, default=datetime.now)
+    created_at = Column(DateTime, default=datetime.now, index=True)
 
 
 class ServiceTicket(Base):
     __tablename__ = "service_tickets"
     id = Column(Integer, primary_key=True)
     ticket_no = Column(String(30), unique=True, nullable=False)
-    contract_id = Column(Integer, ForeignKey("contracts.id"), nullable=True)
+    contract_id = Column(Integer, ForeignKey("contracts.id"), nullable=True, index=True)
     customer_name = Column(String(50), nullable=False)
     phone = Column(String(20), nullable=False)
     category = Column(String(50), nullable=False)
     channel = Column(String(20), default="电话")
     description = Column(Text, default="")
     result = Column(Text, default="")
-    status = Column(String(20), default="processing")  # processing / closed
+    status = Column(String(20), default="processing", index=True)  # processing / closed
     handler = Column(String(50), default="")
-    created_at = Column(DateTime, default=datetime.now)
+    created_at = Column(DateTime, default=datetime.now, index=True)
     closed_at = Column(DateTime, nullable=True)
 
     contract = relationship("Contract")
@@ -157,15 +160,15 @@ class CollectionTask(Base):
     __tablename__ = "collection_tasks"
     id = Column(Integer, primary_key=True)
     task_no = Column(String(30), unique=True, nullable=False)
-    contract_id = Column(Integer, ForeignKey("contracts.id"), nullable=False)
+    contract_id = Column(Integer, ForeignKey("contracts.id"), nullable=False, index=True)
     customer_name = Column(String(50), nullable=False)
     phone = Column(String(20), default="")
     overdue_days = Column(Integer, default=0)
     unpaid_amount = Column(Float, default=0)
     strategy = Column(String(20), default="sms")  # sms / phone / visit
     assignee = Column(String(50), default="系统")
-    status = Column(String(20), default="pending")  # pending / in_progress / done
-    created_at = Column(DateTime, default=datetime.now)
+    status = Column(String(20), default="pending", index=True)  # pending / in_progress / done
+    created_at = Column(DateTime, default=datetime.now, index=True)
     updated_at = Column(DateTime, default=datetime.now)
 
     records = relationship(

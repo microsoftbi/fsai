@@ -55,7 +55,8 @@ def seed(db: Session):
 
     # ---------- 贷款申请 ----------
     def add_app(no, name, phone, city, edu, marital, house, overdue, children,
-                product_code, amount, status, created_days_ago, reviewer=None, comment=None):
+                product_code, amount, status, created_days_ago, reviewer=None, comment=None,
+                income=15000, employer="上海汽车集团股份有限公司", occupation="企业职员"):
         p = products[product_code]
         created = datetime.combine(today - timedelta(days=created_days_ago), time(10, 30))
         a = LoanApplication(
@@ -63,6 +64,7 @@ def seed(db: Session):
             id_card="3101011990" + phone[-8:], phone=phone, city=city,
             education=edu, marital_status=marital, has_house=house,
             has_overdue_credit=overdue, has_children=children,
+            monthly_income=income, employer=employer, occupation=occupation,
             product_id=p.id, product_name=p.name, car_model=p.car_model,
             car_price=p.car_price, annual_rate=p.annual_rate, term_months=p.term_months,
             store_name="上海浦东星徽 4S 店", loan_amount=amount,
@@ -75,19 +77,19 @@ def seed(db: Session):
         db.add(a)
         return a
 
-    add_app("LN20261220001", "张伟", "13900002201", "上海市", "本科", "已婚", True, False, True, "PD2026001", 200000, "pending", 0)
-    add_app("LN20261219008", "李娜", "13600000987", "广州市", "大专", "未婚", False, True, False, "PD2026003", 300000, "pending", 1)
-    add_app("LN20261220003", "吴磊", "13500003341", "成都市", "本科", "已婚", True, False, False, "PD2026002", 150000, "pending", 0)
-    add_app("LN20261219007", "孙浩", "13500004420", "深圳市", "高中及以下", "未婚", False, True, False, "PD2026004", 800000, "rejected", 1, "赵磊", "征信存在逾期记录且名下无房产，不符合准入条件")
-    add_app("LN20261218015", "周敏", "13800007731", "杭州市", "硕士及以上", "已婚", True, False, True, "PD2026005", 400000, "contracted", 2, "赵磊", "资质良好，同意放款")
-    add_app("LN20261215009", "王强", "13700001212", "上海市", "本科", "已婚", True, False, True, "PD2026001", 200000, "contracted", 5, "赵磊", "同意")
-    add_app("LN20261214012", "钱芳", "13800005604", "苏州市", "大专", "已婚", False, False, True, "PD2026002", 150000, "contracted", 6, "赵磊", "同意")
-    add_app("LN20261202003", "赵敏", "13800005604", "上海市", "本科", "已婚", True, False, True, "PD2026003", 300000, "contracted", 18, "赵磊", "同意")
-    add_app("LN20261201002", "孙浩", "13500004420", "深圳市", "高中及以下", "未婚", False, True, False, "PD2026004", 800000, "contracted", 19, "赵磊", "追加房产担保后同意")
-    add_app("LN20261128005", "郑凯", "13600008811", "南京市", "本科", "未婚", False, False, False, "PD2026001", 200000, "contracted", 22, "赵磊", "同意")
-    add_app("LN20261125004", "冯丽", "13900006622", "杭州市", "大专", "已婚", True, False, True, "PD2026002", 150000, "contracted", 25, "赵磊", "同意")
-    add_app("LN20261120002", "陈静", "13800003344", "上海市", "本科", "已婚", True, False, True, "PD2026001", 200000, "contracted", 30, "赵磊", "同意")
-    add_app("LN20261118001", "黄伟", "13700005566", "北京市", "硕士及以上", "已婚", True, False, False, "PD2026005", 400000, "contracted", 32, "赵磊", "同意")
+    add_app("LN20261220001", "张伟", "13900002201", "上海市", "本科", "已婚", True, False, True, "PD2026001", 200000, "pending", 0, income=22000, employer="上海汽车集团股份有限公司", occupation="工程师")
+    add_app("LN20261219008", "李娜", "13600000987", "广州市", "大专", "未婚", False, True, False, "PD2026003", 300000, "pending", 1, income=12000, employer="广州天河城商业有限公司", occupation="企业职员")
+    add_app("LN20261220003", "吴磊", "13500003341", "成都市", "本科", "已婚", True, False, False, "PD2026002", 150000, "pending", 0, income=15000, employer="成都天府软件有限公司", occupation="工程师")
+    add_app("LN20261219007", "孙浩", "13500004420", "深圳市", "高中及以下", "未婚", False, True, False, "PD2026004", 800000, "rejected", 1, "赵磊", "征信存在逾期记录且名下无房产，不符合准入条件", income=9000, employer="个人经营", occupation="个体经营者")
+    add_app("LN20261218015", "周敏", "13800007731", "杭州市", "硕士及以上", "已婚", True, False, True, "PD2026005", 400000, "contracted", 2, "赵磊", "资质良好，同意放款", income=32000, employer="阿里巴巴（中国）有限公司", occupation="企业职员")
+    add_app("LN20261215009", "王强", "13700001212", "上海市", "本科", "已婚", True, False, True, "PD2026001", 200000, "contracted", 5, "赵磊", "同意", income=18000, employer="上海浦东发展银行股份有限公司", occupation="财务/会计")
+    add_app("LN20261214012", "钱芳", "13800005604", "苏州市", "大专", "已婚", False, False, True, "PD2026002", 150000, "contracted", 6, "赵磊", "同意", income=13000, employer="苏州工业园区外企服务有限公司", occupation="企业职员")
+    add_app("LN20261202003", "赵敏", "13800005604", "上海市", "本科", "已婚", True, False, True, "PD2026003", 300000, "contracted", 18, "赵磊", "同意", income=16000, employer="上海市第一人民医院", occupation="医生")
+    add_app("LN20261201002", "孙浩", "13500004420", "深圳市", "高中及以下", "未婚", False, True, False, "PD2026004", 800000, "contracted", 19, "赵磊", "追加房产担保后同意", income=9000, employer="个人经营", occupation="个体经营者")
+    add_app("LN20261128005", "郑凯", "13600008811", "南京市", "本科", "未婚", False, False, False, "PD2026001", 200000, "contracted", 22, "赵磊", "同意", income=20000, employer="苏宁易购集团股份有限公司", occupation="销售人员")
+    add_app("LN20261125004", "冯丽", "13900006622", "杭州市", "大专", "已婚", True, False, True, "PD2026002", 150000, "contracted", 25, "赵磊", "同意", income=11000, employer="杭州市西湖区教育局", occupation="教师")
+    add_app("LN20261120002", "陈静", "13800003344", "上海市", "本科", "已婚", True, False, True, "PD2026001", 200000, "contracted", 30, "赵磊", "同意", income=14000, employer="中国建设银行股份有限公司", occupation="财务/会计")
+    add_app("LN20261118001", "黄伟", "13700005566", "北京市", "硕士及以上", "已婚", True, False, False, "PD2026005", 400000, "contracted", 32, "赵磊", "同意", income=35000, employer="北京字节跳动科技有限公司", occupation="工程师")
     db.flush()
 
     # ---------- 合同与还款计划 ----------

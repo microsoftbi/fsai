@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../api'
-import { Modal, Tag } from '../components/ui'
+import { Modal, Tag, Pager } from '../components/ui'
 import { useToast } from '../components/toast'
 import { money, APP_STATUS, maskPhone } from '../utils'
 
 export default function Approval() {
   const toast = useToast()
   const [tab, setTab] = useState('pending')
-  const [list, setList] = useState([])
+  const [pending, setPending] = useState([])
+  const [summary, setSummary] = useState(null)
+  const [history, setHistory] = useState([])
+  const [historyTotal, setHistoryTotal] = useState(0)
+  const [historyPage, setHistoryPage] = useState(1)
   const [selectedId, setSelectedId] = useState(null)
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
@@ -23,24 +27,19 @@ export default function Approval() {
     }
   }
 
-  const load = () => api.get('/loans').then((items) => {
-    setList(items)
-    const pending = items.filter((a) => a.status === 'pending')
-    setSelectedId((cur) => (pending.some((p) => p.id === cur) ? cur : pending[0]?.id || null))
+  const loadPending = () => api.get('/approval/pending').then((res) => {
+    setPending(res.items)
+    setSelectedId((cur) => (res.items.some((p) => p.id === cur) ? cur : res.items[0]?.id || null))
   })
+  const loadSummary = () => api.get('/approval/summary').then(setSummary)
+  const loadHistory = (pg, st) => api.get(
+    `/approval/history?page=${pg}&page_size=20&status=${encodeURIComponent(st)}`
+  ).then((res) => { setHistory(res.items); setHistoryTotal(res.total) })
 
-  useEffect(() => { load() }, [])
+  useEffect(() => { loadPending(); loadSummary() }, [])
+  useEffect(() => { loadHistory(historyPage, recFilter) }, [historyPage, recFilter])
 
-  const pending = useMemo(() => list.filter((a) => a.status === 'pending')
-    .sort((a, b) => (a.submitted_at || '').localeCompare(b.submitted_at || '')), [list])
-  const reviewed = useMemo(() => list.filter((a) => ['approved', 'rejected', 'contracted'].includes(a.status)), [list])
   const selected = pending.find((a) => a.id === selectedId)
-
-  const todayStr = new Date().toISOString().slice(0, 10)
-  const todayReviewed = reviewed.filter((a) => (a.reviewed_at || '').startsWith(todayStr))
-  const passRate = reviewed.length
-    ? Math.round((reviewed.filter((a) => a.status !== 'rejected').length / reviewed.length) * 1000) / 10
-    : 0
 
   const waitHours = (a) => {
     if (!a.submitted_at) return 0
@@ -67,7 +66,9 @@ export default function Approval() {
         : '已拒绝该贷款申请，拒绝原因已记录')
       setComment('')
       setConfirm(null)
-      load()
+      loadPending()
+      loadSummary()
+      loadHistory(historyPage, recFilter)
     } catch (e) {
       toast(e.message)
     } finally {
@@ -75,7 +76,7 @@ export default function Approval() {
     }
   }
 
-  const shownRecords = reviewed.filter((a) => !recFilter || a.status === recFilter)
+  const s = summary || { pending_count: 0, today_reviewed: 0, today_approved: 0, today_rejected: 0, pass_rate: 0, contracted_count: 0 }
 
   return (
     <div>
@@ -97,8 +98,8 @@ export default function Approval() {
             }}
           >
             {label}
-            {key === 'pending' && pending.length > 0 && (
-              <span className="nav-badge" style={{ marginLeft: 6, background: 'var(--warn)', verticalAlign: '1px' }}>{pending.length}</span>
+            {key === 'pending' && s.pending_count > 0 && (
+              <span className="nav-badge" style={{ marginLeft: 6, background: 'var(--warn)', verticalAlign: '1px' }}>{s.pending_count}</span>
             )}
           </div>
         ))}
@@ -107,10 +108,10 @@ export default function Approval() {
       {tab === 'pending' && (
         <>
           <div className="grid g4" style={{ marginBottom: 14 }}>
-            <div className="card kpi"><div className="k-top">待审批</div><div className="k-val num" style={{ color: 'var(--warn)' }}>{pending.length}</div><div className="k-sub">{pending.some((p) => waitHours(p) > 24) ? '存在超时申请' : '均在时限内'}</div></div>
-            <div className="card kpi"><div className="k-top">今日已审批</div><div className="k-val num">{todayReviewed.length}</div><div className="k-sub">通过 {todayReviewed.filter((a) => a.status !== 'rejected').length} · 拒绝 {todayReviewed.filter((a) => a.status === 'rejected').length}</div></div>
-            <div className="card kpi"><div className="k-top">通过率</div><div className="k-val num">{passRate}%</div><div className="k-sub">历史累计</div></div>
-            <div className="card kpi"><div className="k-top">已转合同</div><div className="k-val num">{reviewed.filter((a) => a.status === 'contracted').length}</div><div className="k-sub">在合同管理中生成</div></div>
+            <div className="card kpi"><div className="k-top">待审批</div><div className="k-val num" style={{ color: 'var(--warn)' }}>{s.pending_count}</div><div className="k-sub">{pending.some((p) => waitHours(p) > 24) ? '存在超时申请' : '均在时限内'}</div></div>
+            <div className="card kpi"><div className="k-top">今日已审批</div><div className="k-val num">{s.today_reviewed}</div><div className="k-sub">通过 {s.today_approved} · 拒绝 {s.today_rejected}</div></div>
+            <div className="card kpi"><div className="k-top">通过率</div><div className="k-val num">{s.pass_rate}%</div><div className="k-sub">历史累计</div></div>
+            <div className="card kpi"><div className="k-top">已转合同</div><div className="k-val num">{s.contracted_count.toLocaleString()}</div><div className="k-sub">在合同管理中生成</div></div>
           </div>
 
           <div className="grid g-1-2">
@@ -198,8 +199,8 @@ export default function Approval() {
           <div className="card-head">
             <h3>审批记录</h3>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-              <span className="hint">共 {shownRecords.length} 条</span>
-              <select className="input" style={{ width: 130, height: 30 }} value={recFilter} onChange={(e) => setRecFilter(e.target.value)}>
+              <span className="hint">共 {historyTotal.toLocaleString()} 条</span>
+              <select className="input" style={{ width: 130, height: 30 }} value={recFilter} onChange={(e) => { setRecFilter(e.target.value); setHistoryPage(1) }}>
                 <option value="">全部状态</option>
                 <option value="approved">审批通过</option>
                 <option value="rejected">已拒绝</option>
@@ -210,8 +211,8 @@ export default function Approval() {
           <table>
             <thead><tr><th>申请单号</th><th>客户</th><th>产品</th><th>贷款金额</th><th>审批人</th><th>审批时间</th><th>状态</th><th>审批意见</th></tr></thead>
             <tbody>
-              {shownRecords.length === 0 && <tr><td colSpan={8} className="empty">暂无审批记录</td></tr>}
-              {shownRecords.map((a) => (
+              {history.length === 0 && <tr><td colSpan={8} className="empty">暂无审批记录</td></tr>}
+              {history.map((a) => (
                 <tr key={a.id}>
                   <td><button className="btn sm link mono" style={{ padding: 0 }} onClick={() => openDetail(a.id)}>{a.app_no}</button></td>
                   <td>{a.customer_name}</td>
@@ -225,6 +226,7 @@ export default function Approval() {
               ))}
             </tbody>
           </table>
+          <Pager page={historyPage} pageSize={20} total={historyTotal} onChange={setHistoryPage} />
         </div>
       )}
 
@@ -255,6 +257,9 @@ export default function Approval() {
             <dt>名下房产</dt><dd>{detail.has_house ? '有' : '无'}</dd>
             <dt>征信逾期记录</dt><dd style={{ color: detail.has_overdue_credit ? 'var(--bad)' : 'var(--ok)' }}>{detail.has_overdue_credit ? '有逾期记录' : '无逾期记录'}</dd>
             <dt>子女</dt><dd>{detail.has_children ? '有' : '无'}</dd>
+            <dt>月收入</dt><dd className="num">{detail.monthly_income ? money(detail.monthly_income) : '—'}</dd>
+            <dt>工作单位</dt><dd>{detail.employer || '—'}</dd>
+            <dt>职业</dt><dd>{detail.occupation || '—'}</dd>
           </div>
 
           <div className="section-title">贷款方案</div>
