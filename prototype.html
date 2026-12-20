@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>汽车金融系统 · 原型图</title>
+<style>
+:root{
+  --navy:#0f1f3d; --navy-2:#16294d; --ink:#1a2433; --muted:#6b7a90;
+  --line:#e4e9f2; --bg:#f3f6fb; --card:#ffffff; --brand:#2b6cf6;
+  --brand-soft:#eaf1ff; --gold:#c99a4b; --ok:#17a673; --ok-soft:#e7f7f0;
+  --warn:#e8930c; --warn-soft:#fdf3e1; --bad:#e5484d; --bad-soft:#fdecec;
+  --radius:10px; --shadow:0 1px 2px rgba(16,32,64,.06),0 4px 14px rgba(16,32,64,.05);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--ink);font-size:13px;line-height:1.5}
+button{font-family:inherit;font-size:inherit;cursor:pointer}
+/* ---------- 布局 ---------- */
+.app{display:flex;min-height:100vh}
+.sidebar{width:216px;background:linear-gradient(180deg,var(--navy),var(--navy-2));color:#c8d4e8;display:flex;flex-direction:column;position:fixed;inset:0 auto 0 0;z-index:20}
+.logo{display:flex;align-items:center;gap:10px;padding:18px 18px 16px;border-bottom:1px solid rgba(255,255,255,.08)}
+.logo-mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#2b6cf6,#5b9bff);display:grid;place-items:center;color:#fff;font-weight:700;font-size:15px}
+.logo-text strong{display:block;color:#fff;font-size:14px;letter-spacing:.5px}
+.logo-text span{font-size:11px;color:#8fa3c2}
+.nav{flex:1;padding:12px 10px;overflow:auto}
+.nav-title{font-size:11px;color:#7d90ad;padding:12px 10px 6px;letter-spacing:1px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;color:#b9c7de;margin-bottom:2px;position:relative;transition:.15s}
+.nav-item svg{width:16px;height:16px;flex:none}
+.nav-item:hover{background:rgba(255,255,255,.06);color:#fff}
+.nav-item.active{background:rgba(43,108,246,.22);color:#fff}
+.nav-item.active::before{content:"";position:absolute;left:-10px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:#5b9bff}
+.nav-badge{margin-left:auto;background:#e5484d;color:#fff;font-size:10px;border-radius:9px;padding:0 6px;line-height:16px}
+.sidebar-foot{padding:14px 18px;border-top:1px solid rgba(255,255,255,.08);font-size:11px;color:#7d90ad}
+.main{flex:1;margin-left:216px;display:flex;flex-direction:column;min-width:0}
+.topbar{height:58px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 24px;gap:16px;position:sticky;top:0;z-index:10}
+.crumb{font-size:13px;color:var(--muted)}
+.crumb b{color:var(--ink);font-weight:600}
+.top-search{margin-left:auto;display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:240px;color:var(--muted)}
+.top-search input{border:0;background:transparent;outline:none;flex:1;font-size:12px;color:var(--ink)}
+.icon-btn{width:34px;height:34px;border-radius:8px;border:1px solid var(--line);background:#fff;display:grid;place-items:center;color:var(--muted);position:relative}
+.icon-btn .dot{position:absolute;top:6px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--bad);border:2px solid #fff}
+.user{display:flex;align-items:center;gap:9px;padding-left:12px;border-left:1px solid var(--line)}
+.avatar{width:32px;height:32px;border-radius:50%;background:var(--brand-soft);color:var(--brand);display:grid;place-items:center;font-weight:600}
+.user-meta strong{display:block;font-size:12px;line-height:1.2}
+.user-meta span{font-size:11px;color:var(--muted)}
+.content{padding:22px 24px 40px;flex:1}
+.view{display:none;animation:fade .18s ease}
+.view.active{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+/* ---------- 通用 ---------- */
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:18px}
+.page-head h1{font-size:20px;font-weight:650;letter-spacing:.2px}
+.page-head p{color:var(--muted);font-size:12px;margin-top:4px}
+.btn{display:inline-flex;align-items:center;gap:6px;border-radius:8px;padding:8px 14px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:500;transition:.15s}
+.btn:hover{border-color:#c9d4e6}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.primary:hover{background:#1f5ee0}
+.btn.sm{padding:5px 10px;font-size:12px;border-radius:7px}
+.btn.link{border:0;background:transparent;color:var(--brand);padding:4px 6px}
+.btn.danger{color:var(--bad);border-color:#f3c4c5}
+.btn.ghost{background:transparent}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow)}
+.card-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid var(--line)}
+.card-head h3{font-size:13px;font-weight:600}
+.card-head .hint{font-size:11px;color:var(--muted)}
+.card-body{padding:16px}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(4,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g2{grid-template-columns:repeat(2,1fr)}
+.g-2-1{grid-template-columns:2fr 1fr}
+.g-1-2{grid-template-columns:1fr 2fr}
+@media(max-width:1200px){.g4{grid-template-columns:repeat(2,1fr)}.g-2-1,.g-1-2{grid-template-columns:1fr}}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;padding:2px 8px;border-radius:20px;font-weight:500;white-space:nowrap}
+.tag::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor}
+.tag.ok{background:var(--ok-soft);color:var(--ok)}
+.tag.warn{background:var(--warn-soft);color:var(--warn)}
+.tag.bad{background:var(--bad-soft);color:var(--bad)}
+.tag.info{background:var(--brand-soft);color:var(--brand)}
+.tag.gray{background:#eef1f6;color:#6b7a90}
+table{width:100%;border-collapse:collapse}
+th{font-size:11px;color:var(--muted);font-weight:500;text-align:left;padding:10px 12px;background:#f8fafd;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:11px 12px;border-bottom:1px solid #eff2f7;font-size:12.5px;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tbody tr:hover{background:#fafcff}
+.num{font-variant-numeric:tabular-nums}
+.sub{font-size:11px;color:var(--muted)}
+.mono{font-family:"SF Mono",Menlo,monospace;font-size:11.5px}
+/* KPI */
+.kpi{padding:16px}
+.kpi .k-top{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:12px}
+.kpi .k-icon{width:30px;height:30px;border-radius:8px;display:grid;place-items:center}
+.kpi .k-val{font-size:24px;font-weight:650;margin-top:10px;letter-spacing:.3px}
+.kpi .k-sub{font-size:11px;color:var(--muted);margin-top:6px;display:flex;gap:6px;align-items:center}
+.up{color:var(--ok)} .down{color:var(--bad)}
+/* 流程 */
+.flow{display:flex;align-items:stretch;gap:0;padding:16px 8px}
+.flow-step{flex:1;text-align:center;position:relative;padding:0 6px}
+.flow-step .fi{width:40px;height:40px;border-radius:11px;margin:0 auto 8px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand)}
+.flow-step.done .fi{background:var(--ok-soft);color:var(--ok)}
+.flow-step .fn{font-size:12px;font-weight:600}
+.flow-step .fd{font-size:11px;color:var(--muted);margin-top:2px}
+.flow-step:not(:last-child)::after{content:"";position:absolute;top:20px;left:calc(50% + 26px);right:calc(-50% + 26px);height:2px;background:linear-gradient(90deg,#cdd9ee,#e4e9f2)}
+/* 表单 */
+.form-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 16px}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:12px;color:#3b4a60;font-weight:500}
+.field label i{color:var(--bad);font-style:normal;margin-left:2px}
+.input,select.input{height:34px;border:1px solid #d8e0ec;border-radius:7px;padding:0 10px;font-size:12.5px;background:#fff;color:var(--ink);outline:none;font-family:inherit;width:100%}
+.input:focus{border-color:var(--brand);box-shadow:0 0 0 3px rgba(43,108,246,.12)}
+.radio-row{display:flex;gap:8px;flex-wrap:wrap}
+.radio-pill{border:1px solid #d8e0ec;border-radius:7px;padding:6px 12px;font-size:12px;cursor:pointer;color:#4a5a72;background:#fff}
+.radio-pill.on{border-color:var(--brand);background:var(--brand-soft);color:var(--brand);font-weight:600}
+.section-title{font-size:12px;font-weight:600;color:var(--ink);display:flex;align-items:center;gap:8px;margin:4px 0 12px}
+.section-title::before{content:"";width:3px;height:13px;border-radius:2px;background:var(--brand)}
+/* 弹层 */
+.mask{position:fixed;inset:0;background:rgba(15,31,61,.45);display:none;align-items:center;justify-content:center;z-index:50;padding:24px}
+.mask.show{display:flex}
+.modal{background:#fff;border-radius:14px;width:760px;max-width:100%;max-height:88vh;overflow:auto;box-shadow:0 24px 60px rgba(10,24,50,.25)}
+.modal-head{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1}
+.modal-head h3{font-size:15px}
+.modal-body{padding:18px 20px}
+.modal-foot{padding:14px 20px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px;position:sticky;bottom:0;background:#fff}
+.x{border:0;background:transparent;font-size:20px;color:var(--muted);line-height:1}
+/* 进度条 */
+.bar{height:6px;border-radius:4px;background:#eef1f6;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:4px;background:var(--brand)}
+/* 时间轴 */
+.tl{position:relative;padding-left:20px}
+.tl::before{content:"";position:absolute;left:5px;top:4px;bottom:4px;width:1px;background:var(--line)}
+.tl-item{position:relative;padding-bottom:16px}
+.tl-item:last-child{padding-bottom:0}
+.tl-item::before{content:"";position:absolute;left:-19px;top:4px;width:9px;height:9px;border-radius:50%;background:#fff;border:2px solid var(--brand)}
+.tl-item.done::before{background:var(--ok);border-color:var(--ok)}
+.tl-item.bad::before{background:var(--bad);border-color:var(--bad)}
+.tl-item .t{font-size:12px;font-weight:600}
+.tl-item .d{font-size:11px;color:var(--muted);margin-top:2px}
+/* 产品卡 */
+.prod-card{padding:16px;position:relative;overflow:hidden}
+.prod-card .p-car{font-size:11px;color:var(--muted);letter-spacing:.5px;text-transform:uppercase}
+.prod-card .p-name{font-size:16px;font-weight:650;margin:4px 0 12px}
+.prod-card .p-row{display:flex;justify-content:space-between;font-size:12px;padding:5px 0;border-top:1px dashed #edf0f6}
+.prod-card .p-row span{color:var(--muted)}
+.prod-card .p-row b{font-weight:600}
+.prod-card .p-strip{position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--brand)}
+.prod-card.gold .p-strip{background:var(--gold)}
+.prod-card.ok .p-strip{background:var(--ok)}
+/* 还款计划 */
+.paid{color:var(--ok);font-weight:500}
+.overdue{color:var(--bad);font-weight:600}
+.mini-stats{display:flex;gap:22px;flex-wrap:wrap}
+.mini-stats .ms span{display:block;font-size:11px;color:var(--muted)}
+.mini-stats .ms b{font-size:17px;font-weight:650}
+/* 看板 */
+.kanban{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.col{background:#eef2f8;border-radius:10px;padding:10px}
+.col h4{font-size:12px;display:flex;justify-content:space-between;margin-bottom:8px;color:#3b4a60}
+.col h4 em{font-style:normal;background:#fff;border-radius:10px;padding:0 7px;font-size:11px;color:var(--muted)}
+.kcard{background:#fff;border-radius:8px;padding:10px;margin-bottom:8px;box-shadow:0 1px 2px rgba(16,32,64,.06);cursor:pointer;border:1px solid transparent;transition:.15s}
+.kcard:hover{border-color:#b9cdf5}
+.kcard .kc-name{font-weight:600;font-size:12.5px}
+.kcard .kc-meta{font-size:11px;color:var(--muted);margin-top:3px}
+.kcard .kc-foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+/* 抽屉 */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:520px;max-width:92vw;background:#fff;box-shadow:-12px 0 40px rgba(10,24,50,.16);z-index:60;transform:translateX(105%);transition:.22s ease;display:flex;flex-direction:column}
+.drawer.open{transform:none}
+.drawer-head{padding:16px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between}
+.drawer-body{padding:18px 20px;overflow:auto;flex:1}
+.drawer-foot{padding:14px 20px;border-top:1px solid var(--line);display:flex;gap:10px;justify-content:flex-end}
+.kv{display:grid;grid-template-columns:96px 1fr;gap:8px 12px;font-size:12.5px}
+.kv dt{color:var(--muted)}
+.kv dd{font-weight:500}
+/* 登录页 */
+.login-view{display:none}
+.login-view.active{display:flex;min-height:100vh}
+.login-left{flex:1.15;background:linear-gradient(150deg,#0f1f3d 0%,#173463 55%,#1d4a8f 100%);color:#fff;padding:56px 60px;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+.login-left::after{content:"";position:absolute;right:-120px;bottom:-120px;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(91,155,255,.35),transparent 70%)}
+.login-left h1{font-size:34px;line-height:1.3;letter-spacing:1px;font-weight:650}
+.login-left h1 em{font-style:normal;color:#8fbaff}
+.login-left p{color:#a9bcd9;margin-top:14px;max-width:420px;line-height:1.8}
+.login-feats{display:flex;gap:26px;margin-top:34px}
+.login-feats div b{display:block;font-size:22px;color:#fff}
+.login-feats div span{font-size:12px;color:#9db3d4}
+.login-right{flex:1;display:grid;place-items:center;padding:40px;background:#fff}
+.login-box{width:340px}
+.login-box h2{font-size:22px;margin-bottom:6px}
+.login-box .sub{margin-bottom:26px}
+.login-box .field{margin-bottom:14px}
+.login-box .btn{width:100%;justify-content:center;height:40px;margin-top:8px}
+.role-hint{margin-top:22px;padding:12px;border-radius:9px;background:var(--bg);font-size:11.5px;color:var(--muted);line-height:1.8}
+/* 原型标注 */
+.anno{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:50%;background:#ffb020;color:#4a2d00;font-size:10px;font-weight:700;margin-left:6px;vertical-align:1px;cursor:help}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:11px;color:var(--muted);padding:10px 14px;background:#fff;border:1px dashed #d5deeb;border-radius:9px;margin-bottom:16px}
+.legend b{color:var(--ink);font-weight:600}
+</style>
+</head>
+<body>
+<!-- ============ 登录 ============ -->
+<div class="login-view active" id="loginView">
+  <div class="login-left">
+    <div>
+      <div class="logo" style="border:0;padding:0">
+        <div class="logo-mark">车</div>
+        <div class="logo-text"><strong>AutoFin 汽车金融系统</strong><span>Auto Finance Platform</span></div>
+      </div>
+      <h1 style="margin-top:70px">从<em>产品设计</em>到<em>贷后催收</em><br>全流程一体化管理</h1>
+      <p>覆盖贷款产品配置、贷款申请录入、审批、合同与还款计划、每日扣款、客户服务与逾期催收的完整业务闭环。</p>
+      <div class="login-feats">
+        <div><b>5</b><span>车型产品线</span></div>
+        <div><b>7</b><span>角色权限体系</span></div>
+        <div><b>3</b><span>级催收策略</span></div>
+        <div><b>24h</b><span>自动扣款巡检</span></div>
+      </div>
+    </div>
+    <div style="font-size:11px;color:#7f96ba">© 2026 AutoFin · 系统原型 v1.0</div>
+  </div>
+  <div class="login-right">
+    <div class="login-box">
+      <h2>欢迎登录</h2>
+      <div class="sub">请使用系统账号登录汽车金融业务平台</div>
+      <div class="field"><label>用户名</label><input class="input" value="admin" placeholder="请输入用户名"></div>
+      <div class="field"><label>密码</label><input class="input" type="password" value="123456" placeholder="请输入密码"></div>
+      <button class="btn primary" onclick="doLogin()">登 录</button>
+      <div class="role-hint">
+        <b style="color:var(--ink)">演示账号角色：</b>超级管理员 / 产品设计专员 / 贷款录入员 / 审批员 / 合同管理员 / 客服专员 / 催收专员
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 主应用 ============ -->
+<div class="app" id="appView" style="display:none">
+  <aside class="sidebar">
+    <div class="logo">
+      <div class="logo-mark">车</div>
+      <div class="logo-text"><strong>AutoFin</strong><span>汽车金融系统</span></div>
+    </div>
+    <nav class="nav" id="nav">
+      <div class="nav-title">工作台</div>
+      <a class="nav-item active" data-view="dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>工作台
+      </a>
+      <div class="nav-title">业务办理</div>
+      <a class="nav-item" data-view="products">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8l9-5 9 5-9 5-9-5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/></svg>产品设计
+      </a>
+      <a class="nav-item" data-view="loans">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>贷款录入
+      </a>
+      <a class="nav-item" data-view="approval">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h9"/></svg>贷款审批<span class="nav-badge">3</span>
+      </a>
+      <a class="nav-item" data-view="contracts">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h13l3 3v13H4z"/><path d="M8 10h8M8 14h8M8 18h5"/></svg>合同管理
+      </a>
+      <div class="nav-title">贷后服务</div>
+      <a class="nav-item" data-view="service">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="2" y="13" width="4" height="6" rx="1.5"/><rect x="18" y="13" width="4" height="6" rx="1.5"/><path d="M20 19a3 3 0 01-3 3h-3"/></svg>客户服务
+      </a>
+      <a class="nav-item" data-view="collections">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v18M5 8h14M5 8l-2 6a4 4 0 008 0L9 8M19 8l-2 6a4 4 0 008 0l-2-6"/></svg>催收管理<span class="nav-badge">4</span>
+      </a>
+      <div class="nav-title">系统管理</div>
+      <a class="nav-item" data-view="users">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14a4.5 4.5 0 015 4.5"/></svg>用户与权限
+      </a>
+    </nav>
+    <div class="sidebar-foot">v1.0 原型 · 演示数据</div>
+  </aside>
+
+  <div class="main">
+    <header class="topbar">
+      <div class="crumb">汽车金融 / <b id="crumbText">工作台</b></div>
+      <div class="top-search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input placeholder="搜索客户、合同号、申请单…">
+      </div>
+      <button class="icon-btn" title="消息"><span class="dot"></span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M18 8a6 6 0 10-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg></button>
+      <div class="user">
+        <div class="avatar">管</div>
+        <div class="user-meta"><strong>王超</strong><span>超级管理员</span></div>
+        <button class="btn sm ghost" onclick="logout()">退出</button>
+      </div>
+    </header>
+    <div class="content">
+<!-- ============ 工作台 ============ -->
+<section class="view active" id="view-dashboard">
+  <div class="page-head">
+    <div><h1>工作台</h1><p>2026年12月20日 星期日 · 今日待处理事项一览</p></div>
+    <div style="display:flex;gap:10px">
+      <button class="btn">导出日报</button>
+      <button class="btn primary" onclick="go('loans')">+ 新建贷款申请</button>
+    </div>
+  </div>
+  <div class="grid g4" style="margin-bottom:14px">
+    <div class="card kpi">
+      <div class="k-top">本月放款金额 <span class="k-icon" style="background:var(--brand-soft);color:var(--brand)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 6H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/></svg></span></div>
+      <div class="k-val num">¥ 1,286.5<span style="font-size:13px;font-weight:500">万</span></div>
+      <div class="k-sub"><span class="up">▲ 12.4%</span> 较上月</div>
+    </div>
+    <div class="card kpi">
+      <div class="k-top">待审批申请 <span class="k-icon" style="background:var(--warn-soft);color:var(--warn)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span></div>
+      <div class="k-val num">3 <span style="font-size:13px;font-weight:500;color:var(--muted)">笔</span></div>
+      <div class="k-sub">其中 1 笔超 24 小时未处理</div>
+    </div>
+    <div class="card kpi">
+      <div class="k-top">今日应扣款 <span class="k-icon" style="background:var(--ok-soft);color:var(--ok)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></span></div>
+      <div class="k-val num">¥ 48.6<span style="font-size:13px;font-weight:500">万</span></div>
+      <div class="k-sub"><span class="up">成功 96 笔</span> · <span class="down">失败 3 笔</span></div>
+    </div>
+    <div class="card kpi">
+      <div class="k-top">逾期未还 <span class="k-icon" style="background:var(--bad-soft);color:var(--bad)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L2.5 18a2 2 0 001.7 3h15.6a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z"/></svg></span></div>
+      <div class="k-val num">4 <span style="font-size:13px;font-weight:500;color:var(--muted)">笔</span></div>
+      <div class="k-sub">合计未还 ¥ 6.82 万</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-head"><h3>业务全流程</h3><span class="hint">产品设计 → 贷款录入 → 审批 → 合同与还款计划 → 每日扣款 → 客服 / 催收</span></div>
+    <div class="flow">
+      <div class="flow-step done"><div class="fi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 8l9-5 9 5-9 5-9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg></div><div class="fn">产品设计</div><div class="fd">配置车型 / 利率 / 期限</div></div>
+      <div class="flow-step done"><div class="fi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z"/><path d="M14 3v5h5"/></svg></div><div class="fn">贷款录入</div><div class="fd">4S 店提交客户资料</div></div>
+      <div class="flow-step"><div class="fi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h9"/></svg></div><div class="fn">贷款审批</div><div class="fd">合规校验 / 通过或拒绝</div></div>
+      <div class="flow-step"><div class="fi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h13l3 3v13H4z"/><path d="M8 10h8M8 14h8"/></svg></div><div class="fn">合同管理</div><div class="fd">生成合同与还款计划</div></div>
+      <div class="flow-step"><div class="fi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg></div><div class="fn">每日扣款</div><div class="fd">自动扣款并回写计划</div></div>
+      <div class="flow-step"><div class="fi"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 14v-2a8 8 0 0116 0v2"/><rect x="2" y="13" width="4" height="6" rx="1.5"/><rect x="18" y="13" width="4" height="6" rx="1.5"/></svg></div><div class="fn">客服 / 催收</div><div class="fd">咨询应答 · 分级催收</div></div>
+    </div>
+  </div>
+
+  <div class="grid g-2-1">
+    <div class="card">
+      <div class="card-head"><h3>待处理事项</h3><button class="btn sm ghost" onclick="go('approval')">查看全部 →</button></div>
+      <table>
+        <thead><tr><th>事项</th><th>客户 / 编号</th><th>类型</th><th>时限</th><th></th></tr></thead>
+        <tbody>
+          <tr><td>贷款申请待审批</td><td>张伟 <span class="sub">· LN20261220001</span></td><td><span class="tag warn">审批</span></td><td>已等待 6 小时</td><td><button class="btn sm primary" onclick="go('approval')">去处理</button></td></tr>
+          <tr><td>贷款申请待审批</td><td>李娜 <span class="sub">· LN20261219008</span></td><td><span class="tag bad">超时</span></td><td class="overdue">已等待 26 小时</td><td><button class="btn sm primary" onclick="go('approval')">去处理</button></td></tr>
+          <tr><td>合同待签署归档</td><td>王强 <span class="sub">· CT20261220002</span></td><td><span class="tag info">合同</span></td><td>今日到期</td><td><button class="btn sm" onclick="go('contracts')">查看</button></td></tr>
+          <tr><td>逾期 11 天 · 待上门催收</td><td>赵敏 <span class="sub">· CT20261105004</span></td><td><span class="tag bad">催收</span></td><td class="overdue">已超期 1 天</td><td><button class="btn sm" onclick="go('collections')">查看</button></td></tr>
+          <tr><td>今日扣款失败 3 笔</td><td>系统任务 <span class="sub">· 2026-12-20</span></td><td><span class="tag gray">扣款</span></td><td>—</td><td><button class="btn sm" onclick="go('contracts')">查看</button></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>近 7 日放款趋势</h3><span class="hint">单位：万元</span></div>
+      <div class="card-body">
+        <svg viewBox="0 0 320 170" width="100%" height="170">
+          <g stroke="#eef1f6" stroke-width="1"><line x1="20" y1="20" x2="310" y2="20"/><line x1="20" y1="60" x2="310" y2="60"/><line x1="20" y1="100" x2="310" y2="100"/><line x1="20" y1="140" x2="310" y2="140"/></g>
+          <polyline fill="none" stroke="#2b6cf6" stroke-width="2.5" points="35,112 78,98 121,104 164,72 207,80 250,46 293,34"/>
+          <polygon fill="rgba(43,108,246,.1)" points="35,112 78,98 121,104 164,72 207,80 250,46 293,34 293,140 35,140"/>
+          <g fill="#2b6cf6"><circle cx="35" cy="112" r="3.5"/><circle cx="78" cy="98" r="3.5"/><circle cx="121" cy="104" r="3.5"/><circle cx="164" cy="72" r="3.5"/><circle cx="207" cy="80" r="3.5"/><circle cx="250" cy="46" r="3.5"/><circle cx="293" cy="34" r="4.5"/></g>
+          <g fill="#8b9ab0" font-size="9" text-anchor="middle"><text x="35" y="158">14日</text><text x="78" y="158">15日</text><text x="121" y="158">16日</text><text x="164" y="158">17日</text><text x="207" y="158">18日</text><text x="250" y="158">19日</text><text x="293" y="158">20日</text></g>
+        </svg>
+        <div class="mini-stats" style="margin-top:8px;border-top:1px solid var(--line);padding-top:12px">
+          <div class="ms"><span>今日放款</span><b class="num">¥ 86.2万</b></div>
+          <div class="ms"><span>今日新增申请</span><b class="num">12 笔</b></div>
+          <div class="ms"><span>审批通过率</span><b class="num">78.6%</b></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 产品设计 ============ -->
+<section class="view" id="view-products">
+  <div class="page-head">
+    <div><h1>产品设计<span class="anno" title="原型标注：按车型 × 利率 × 期限自由组合贷款产品">1</span></h1><p>根据车型属性搭配贷款利率与期限，生成可对外销售的金融产品组合</p></div>
+    <div style="display:flex;gap:10px"><button class="btn">产品目录</button><button class="btn primary" onclick="openModal('prodModal')">+ 新建产品</button></div>
+  </div>
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-body" style="display:flex;gap:26px;align-items:center;flex-wrap:wrap">
+      <div><div class="sub" style="margin-bottom:6px">车型基础库（5 款）</div>
+        <div class="radio-row">
+          <span class="radio-pill on">A200 · 20万</span><span class="radio-pill">B200 · 15万</span><span class="radio-pill">C200 · 30万</span><span class="radio-pill">E200 · 40万</span><span class="radio-pill">S200 · 80万</span>
+        </div>
+      </div>
+      <div style="width:1px;height:38px;background:var(--line)"></div>
+      <div><div class="sub" style="margin-bottom:6px">可选年利率</div><div class="radio-row"><span class="radio-pill">3%</span><span class="radio-pill on">5%</span><span class="radio-pill">8%</span><span class="radio-pill">12%</span></div></div>
+      <div style="width:1px;height:38px;background:var(--line)"></div>
+      <div><div class="sub" style="margin-bottom:6px">可选期限</div><div class="radio-row"><span class="radio-pill">12期</span><span class="radio-pill">24期</span><span class="radio-pill on">36期</span><span class="radio-pill">48期</span><span class="radio-pill">60期</span></div></div>
+    </div>
+  </div>
+  <div class="grid g4" style="margin-bottom:14px">
+    <div class="card prod-card"><div class="p-strip"></div><div class="p-car">A200 · 20万</div><div class="p-name">轻松贷 A200</div>
+      <div class="p-row"><span>年利率</span><b>5%</b></div><div class="p-row"><span>期限</span><b>36 个月</b></div><div class="p-row"><span>月供</span><b class="num">¥ 5,994</b></div>
+      <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center"><span class="tag ok">已上架</span><button class="btn sm">编辑</button></div></div>
+    <div class="card prod-card gold"><div class="p-strip"></div><div class="p-car">B200 · 15万</div><div class="p-name">尊享贷 B200</div>
+      <div class="p-row"><span>年利率</span><b>3%</b></div><div class="p-row"><span>期限</span><b>24 个月</b></div><div class="p-row"><span>月供</span><b class="num">¥ 6,447</b></div>
+      <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center"><span class="tag ok">已上架</span><button class="btn sm">编辑</button></div></div>
+    <div class="card prod-card ok"><div class="p-strip"></div><div class="p-car">C200 · 30万</div><div class="p-name">标准贷 C200</div>
+      <div class="p-row"><span>年利率</span><b>8%</b></div><div class="p-row"><span>期限</span><b>48 个月</b></div><div class="p-row"><span>月供</span><b class="num">¥ 7,324</b></div>
+      <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center"><span class="tag warn">草稿</span><button class="btn sm">编辑</button></div></div>
+    <div class="card prod-card"><div class="p-strip"></div><div class="p-car">S200 · 80万</div><div class="p-name">旗舰贷 S200</div>
+      <div class="p-row"><span>年利率</span><b>12%</b></div><div class="p-row"><span>期限</span><b>60 个月</b></div><div class="p-row"><span>月供</span><b class="num">¥ 17,794</b></div>
+      <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center"><span class="tag ok">已上架</span><button class="btn sm">编辑</button></div></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>产品列表</h3><span class="hint">共 8 个产品组合 · 6 个已上架</span></div>
+    <table>
+      <thead><tr><th>产品编号</th><th>产品名称</th><th>车型</th><th>车价</th><th>年利率</th><th>期限</th><th>月供（等额本息）</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">PD2026001</td><td>轻松贷 A200</td><td>A200</td><td class="num">¥ 200,000</td><td>5%</td><td>36 个月</td><td class="num">¥ 5,994</td><td><span class="tag ok">已上架</span></td><td><button class="btn sm link">编辑</button><button class="btn sm link">下架</button></td></tr>
+        <tr><td class="mono">PD2026002</td><td>尊享贷 B200</td><td>B200</td><td class="num">¥ 150,000</td><td>3%</td><td>24 个月</td><td class="num">¥ 6,447</td><td><span class="tag ok">已上架</span></td><td><button class="btn sm link">编辑</button><button class="btn sm link">下架</button></td></tr>
+        <tr><td class="mono">PD2026003</td><td>标准贷 C200</td><td>C200</td><td class="num">¥ 300,000</td><td>8%</td><td>48 个月</td><td class="num">¥ 7,324</td><td><span class="tag warn">草稿</span></td><td><button class="btn sm link">编辑</button><button class="btn sm link">上架</button></td></tr>
+        <tr><td class="mono">PD2026004</td><td>旗舰贷 S200</td><td>S200</td><td class="num">¥ 800,000</td><td>12%</td><td>60 个月</td><td class="num">¥ 17,794</td><td><span class="tag ok">已上架</span></td><td><button class="btn sm link">编辑</button><button class="btn sm link">下架</button></td></tr>
+        <tr><td class="mono">PD2026005</td><td>优选贷 E200</td><td>E200</td><td class="num">¥ 400,000</td><td>5%</td><td>48 个月</td><td class="num">¥ 9,215</td><td><span class="tag ok">已上架</span></td><td><button class="btn sm link">编辑</button><button class="btn sm link">下架</button></td></tr>
+        <tr><td class="mono">PD2026006</td><td>长租贷 A200</td><td>A200</td><td class="num">¥ 200,000</td><td>8%</td><td>60 个月</td><td class="num">¥ 4,056</td><td><span class="tag ok">已上架</span></td><td><button class="btn sm link">编辑</button><button class="btn sm link">下架</button></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 贷款录入 ============ -->
+<section class="view" id="view-loans">
+  <div class="page-head">
+    <div><h1>贷款录入<span class="anno" title="原型标注：4S 店录入员录入客户资料与产品方案，提交后进入审批">2</span></h1><p>4S 店录入贷款申请，校验客户资料完整性后提交审批</p></div>
+    <div style="display:flex;gap:10px"><button class="btn">保存草稿</button><button class="btn primary" onclick="alert('原型演示：申请单 LN20261220009 已提交，流转至贷款审批环节')">提交审批</button></div>
+  </div>
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-head"><h3>客户基本信息</h3><span class="hint">带 <i style="color:var(--bad);font-style:normal">*</i> 为必填项</span></div>
+    <div class="card-body">
+      <div class="form-grid">
+        <div class="field"><label>姓名<i>*</i></label><input class="input" placeholder="请输入客户姓名" value="陈晨"></div>
+        <div class="field"><label>身份证号<i>*</i></label><input class="input mono" placeholder="18 位身份证号" value="310101199203154217"></div>
+        <div class="field"><label>手机号<i>*</i></label><input class="input" placeholder="11 位手机号" value="13800138000"></div>
+        <div class="field"><label>贷款申请发生地（城市）<i>*</i></label><select class="input"><option>上海市</option><option>北京市</option><option>广州市</option><option>深圳市</option><option>杭州市</option><option>成都市</option></select></div>
+        <div class="field"><label>学历<i>*</i></label><select class="input"><option>本科</option><option>硕士及以上</option><option>大专</option><option>高中及以下</option></select></div>
+        <div class="field"><label>婚姻状况<i>*</i></label><select class="input"><option>已婚</option><option>未婚</option><option>离异</option></select></div>
+        <div class="field"><label>是否有名下房产<i>*</i></label><div class="radio-row"><span class="radio-pill on">是</span><span class="radio-pill">否</span></div></div>
+        <div class="field"><label>征信是否有逾期记录<i>*</i></label><div class="radio-row"><span class="radio-pill">是</span><span class="radio-pill on">否</span></div></div>
+        <div class="field"><label>是否有子女<i>*</i></label><div class="radio-row"><span class="radio-pill on">是</span><span class="radio-pill">否</span></div></div>
+      </div>
+    </div>
+  </div>
+  <div class="grid g-2-1" style="margin-bottom:14px">
+    <div class="card">
+      <div class="card-head"><h3>贷款方案</h3><span class="hint">从已上架产品中选择</span></div>
+      <div class="card-body">
+        <div class="form-grid" style="grid-template-columns:repeat(2,1fr)">
+          <div class="field"><label>所属 4S 店<i>*</i></label><select class="input"><option>上海浦东星徽 4S 店</option><option>上海闵行宝骏 4S 店</option><option>北京朝阳奥通 4S 店</option></select></div>
+          <div class="field"><label>选择产品<i>*</i></label><select class="input" id="loanProd" onchange="calcLoan()"><option data-price="200000" data-rate="5" data-term="36">轻松贷 A200 · 20万 / 5% / 36期</option><option data-price="150000" data-rate="3" data-term="24">尊享贷 B200 · 15万 / 3% / 24期</option><option data-price="300000" data-rate="8" data-term="48">标准贷 C200 · 30万 / 8% / 48期</option><option data-price="400000" data-rate="5" data-term="48">优选贷 E200 · 40万 / 5% / 48期</option><option data-price="800000" data-rate="12" data-term="60">旗舰贷 S200 · 80万 / 12% / 60期</option></select></div>
+          <div class="field"><label>车型 / 车价</label><input class="input" id="loanPrice" value="A200 · ¥ 200,000" disabled></div>
+          <div class="field"><label>年利率 / 期限</label><input class="input" id="loanTerm" value="5% · 36 个月" disabled></div>
+          <div class="field"><label>贷款金额<i>*</i></label><input class="input num" value="¥ 200,000"></div>
+          <div class="field"><label>首付比例</label><input class="input num" value="0%"></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>方案试算</h3><span class="hint">等额本息</span></div>
+      <div class="card-body">
+        <div class="sub">预计月供</div>
+        <div class="num" style="font-size:28px;font-weight:650;color:var(--brand);margin:4px 0 14px" id="loanMonthly">¥ 5,994</div>
+        <div class="kv">
+          <dt>贷款本金</dt><dd class="num" id="loanP">¥ 200,000</dd>
+          <dt>利息总额</dt><dd class="num" id="loanI">¥ 15,784</dd>
+          <dt>还款总额</dt><dd class="num" id="loanT">¥ 215,784</dd>
+          <dt>首期还款日</dt><dd>2027-01-20</dd>
+        </div>
+        <div style="margin-top:14px;padding:10px;border-radius:8px;background:var(--warn-soft);color:#9a6200;font-size:11.5px">提示：征信无逾期、名下有房产，符合准入条件，可提交审批。</div>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>最近提交的申请</h3><span class="hint">共 128 笔 · 本月 32 笔</span></div>
+    <table>
+      <thead><tr><th>申请单号</th><th>客户</th><th>手机号</th><th>申请城市</th><th>产品</th><th>贷款金额</th><th>提交时间</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">LN20261220001</td><td>张伟</td><td>139****2201</td><td>上海市</td><td>轻松贷 A200</td><td class="num">¥ 200,000</td><td>12-20 09:12</td><td><span class="tag warn">待审批</span></td><td><button class="btn sm link" onclick="go('approval')">查看</button></td></tr>
+        <tr><td class="mono">LN20261220002</td><td>刘洋</td><td>137****6612</td><td>北京市</td><td>优选贷 E200</td><td class="num">¥ 400,000</td><td>12-20 10:40</td><td><span class="tag ok">审批通过</span></td><td><button class="btn sm link" onclick="go('contracts')">查看</button></td></tr>
+        <tr><td class="mono">LN20261219008</td><td>李娜</td><td>136****0987</td><td>广州市</td><td>标准贷 C200</td><td class="num">¥ 300,000</td><td>12-19 16:05</td><td><span class="tag warn">待审批</span></td><td><button class="btn sm link" onclick="go('approval')">查看</button></td></tr>
+        <tr><td class="mono">LN20261219007</td><td>孙浩</td><td>135****4420</td><td>深圳市</td><td>旗舰贷 S200</td><td class="num">¥ 800,000</td><td>12-19 14:22</td><td><span class="tag bad">已拒绝</span></td><td><button class="btn sm link" onclick="go('approval')">查看</button></td></tr>
+        <tr><td class="mono">LN20261218015</td><td>周敏</td><td>138****7731</td><td>杭州市</td><td>尊享贷 B200</td><td class="num">¥ 150,000</td><td>12-18 11:30</td><td><span class="tag info">已转合同</span></td><td><button class="btn sm link" onclick="go('contracts')">查看</button></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 贷款审批 ============ -->
+<section class="view" id="view-approval">
+  <div class="page-head">
+    <div><h1>贷款审批<span class="anno" title="原型标注：审批员根据客户属性与征信情况判断是否符合贷款条件">3</span></h1><p>根据客户基本属性、征信记录与贷款方案进行准入判断</p></div>
+    <div style="display:flex;gap:10px"><button class="btn">审批规则</button><button class="btn">导出</button></div>
+  </div>
+  <div class="grid g4" style="margin-bottom:14px">
+    <div class="card kpi"><div class="k-top">待审批</div><div class="k-val num" style="color:var(--warn)">3</div><div class="k-sub">1 笔已超时</div></div>
+    <div class="card kpi"><div class="k-top">今日已审批</div><div class="k-val num">8</div><div class="k-sub">通过 6 · 拒绝 2</div></div>
+    <div class="card kpi"><div class="k-top">通过率（本月）</div><div class="k-val num">78.6%</div><div class="k-sub"><span class="up">▲ 2.1%</span></div></div>
+    <div class="card kpi"><div class="k-top">平均审批时长</div><div class="k-val num">4.2<span style="font-size:13px;font-weight:500">h</span></div><div class="k-sub">目标 ≤ 6h</div></div>
+  </div>
+  <div class="grid g-1-2">
+    <div class="card">
+      <div class="card-head"><h3>待审批列表</h3><span class="hint">按提交时间排序</span></div>
+      <div style="padding:10px">
+        <div class="kcard" style="border-color:#b9cdf5;background:#f7faff" onclick="pickApproval(this,'张伟','LN20261220001','轻松贷 A200 · ¥200,000','139****2201','上海市 · 本科 · 已婚 · 有房 · 无逾期 · 有子女')">
+          <div style="display:flex;justify-content:space-between"><span class="kc-name">张伟</span><span class="tag warn">待审批</span></div>
+          <div class="kc-meta">LN20261220001 · 轻松贷 A200</div>
+          <div class="kc-foot"><span class="num" style="font-weight:600">¥ 200,000</span><span class="sub">等待 6 小时</span></div>
+        </div>
+        <div class="kcard" onclick="pickApproval(this,'李娜','LN20261219008','标准贷 C200 · ¥300,000','136****0987','广州市 · 大专 · 未婚 · 无房 · 有逾期 · 无子女')">
+          <div style="display:flex;justify-content:space-between"><span class="kc-name">李娜</span><span class="tag bad">超时</span></div>
+          <div class="kc-meta">LN20261219008 · 标准贷 C200</div>
+          <div class="kc-foot"><span class="num" style="font-weight:600">¥ 300,000</span><span class="sub overdue">等待 26 小时</span></div>
+        </div>
+        <div class="kcard" onclick="pickApproval(this,'吴磊','LN20261220003','尊享贷 B200 · ¥150,000','135****3341','成都市 · 本科 · 已婚 · 有房 · 无逾期 · 无子女')">
+          <div style="display:flex;justify-content:space-between"><span class="kc-name">吴磊</span><span class="tag warn">待审批</span></div>
+          <div class="kc-meta">LN20261220003 · 尊享贷 B200</div>
+          <div class="kc-foot"><span class="num" style="font-weight:600">¥ 150,000</span><span class="sub">等待 2 小时</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>申请详情</h3><span class="hint" id="apvNo">申请单号：LN20261220001</span></div>
+      <div class="card-body">
+        <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px">
+          <div class="avatar" style="width:44px;height:44px;font-size:16px" id="apvAvatar">张</div>
+          <div style="flex:1">
+            <div style="font-size:16px;font-weight:650" id="apvName">张伟</div>
+            <div class="sub" id="apvMeta">139****2201 · 上海市 · 本科 · 已婚 · 有房 · 无逾期 · 有子女</div>
+          </div>
+          <div style="text-align:right"><div class="sub">申请金额</div><div class="num" style="font-size:19px;font-weight:650" id="apvAmt">¥ 200,000</div></div>
+        </div>
+        <div class="section-title">准入校验</div>
+        <div class="grid g3" style="margin-bottom:16px">
+          <div style="padding:10px 12px;border:1px solid var(--line);border-radius:8px"><div class="sub">征信记录</div><div style="margin-top:4px;font-weight:600" id="apvCredit">无逾期记录</div></div>
+          <div style="padding:10px 12px;border:1px solid var(--line);border-radius:8px"><div class="sub">名下房产</div><div style="margin-top:4px;font-weight:600">有</div></div>
+          <div style="padding:10px 12px;border:1px solid var(--line);border-radius:8px"><div class="sub">收入负债比</div><div style="margin-top:4px;font-weight:600">42%（≤ 50%）</div></div>
+        </div>
+        <div class="section-title">产品方案</div>
+        <div class="kv" style="margin-bottom:16px">
+          <dt>贷款产品</dt><dd id="apvProd">轻松贷 A200</dd>
+          <dt>年利率 / 期限</dt><dd>5% · 36 个月</dd>
+          <dt>月供（等额本息）</dt><dd class="num">¥ 5,994</dd>
+          <dt>所属 4S 店</dt><dd>上海浦东星徽 4S 店</dd>
+          <dt>录入员</dt><dd>陈晨 · 2026-12-20 09:12</dd>
+        </div>
+        <div class="section-title">审批意见</div>
+        <textarea class="input" style="height:70px;padding:8px 10px;resize:vertical" placeholder="请输入审批意见（拒绝时必填）"></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:14px">
+          <button class="btn danger" onclick="alert('已拒绝该贷款申请，拒绝原因已记录并通知 4S 店录入员')">拒绝申请</button>
+          <button class="btn primary" onclick="alert('审批通过！数据已流转至合同管理模块，生成合同与还款计划')">通过并转合同</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 合同管理 ============ -->
+<section class="view" id="view-contracts">
+  <div class="page-head">
+    <div><h1>合同管理<span class="anno" title="原型标注：审批通过自动生成合同与还款计划，系统每日按计划扣款并回写结果">4</span></h1><p>合同生成、还款计划管理、每日自动扣款与还款情况更新</p></div>
+    <div style="display:flex;gap:10px"><button class="btn" onclick="openModal('deductModal')">今日扣款任务</button><button class="btn primary">+ 生成合同</button></div>
+  </div>
+  <div class="grid g4" style="margin-bottom:14px">
+    <div class="card kpi"><div class="k-top">生效合同</div><div class="k-val num">86</div><div class="k-sub">在贷余额 ¥ 1,286.5 万</div></div>
+    <div class="card kpi"><div class="k-top">今日应扣款</div><div class="k-val num">99 <span style="font-size:13px;font-weight:500;color:var(--muted)">笔</span></div><div class="k-sub">合计 ¥ 48.6 万</div></div>
+    <div class="card kpi"><div class="k-top">今日扣款成功</div><div class="k-val num" style="color:var(--ok)">96</div><div class="k-sub">成功率 96.97%</div></div>
+    <div class="card kpi"><div class="k-top">扣款失败 / 逾期</div><div class="k-val num" style="color:var(--bad)">3 / 4</div><div class="k-sub">未还金额 ¥ 6.82 万</div></div>
+  </div>
+
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-head"><h3>合同列表</h3><span class="hint">共 86 份 · 展示最近 5 份</span></div>
+    <table>
+      <thead><tr><th>合同号</th><th>客户</th><th>产品</th><th>贷款金额</th><th>期限</th><th>月供</th><th>放款日</th><th>状态</th><th>操作</th></tr></thead>
+      <tbody>
+        <tr onclick="pickContract('CT20261205004','赵敏')" style="cursor:pointer"><td class="mono">CT20261205004</td><td>赵敏</td><td>标准贷 C200</td><td class="num">¥ 300,000</td><td>48 个月</td><td class="num">¥ 7,324</td><td>2026-12-05</td><td><span class="tag bad">逾期 11 天</span></td><td><button class="btn sm link">还款计划</button></td></tr>
+        <tr onclick="pickContract('CT20261210002','王强')" style="cursor:pointer"><td class="mono">CT20261210002</td><td>王强</td><td>轻松贷 A200</td><td class="num">¥ 200,000</td><td>36 个月</td><td class="num">¥ 5,994</td><td>2026-12-10</td><td><span class="tag ok">正常</span></td><td><button class="btn sm link">还款计划</button></td></tr>
+        <tr onclick="pickContract('CT20261212006','钱芳')" style="cursor:pointer"><td class="mono">CT20261212006</td><td>钱芳</td><td>尊享贷 B200</td><td class="num">¥ 150,000</td><td>24 个月</td><td class="num">¥ 6,447</td><td>2026-12-12</td><td><span class="tag ok">正常</span></td><td><button class="btn sm link">还款计划</button></td></tr>
+        <tr onclick="pickContract('CT20261218003','周敏')" style="cursor:pointer"><td class="mono">CT20261218003</td><td>周敏</td><td>优选贷 E200</td><td class="num">¥ 400,000</td><td>48 个月</td><td class="num">¥ 9,215</td><td>2026-12-18</td><td><span class="tag warn">待签署</span></td><td><button class="btn sm link">还款计划</button></td></tr>
+        <tr onclick="pickContract('CT20261105004','孙浩')" style="cursor:pointer"><td class="mono">CT20261105004</td><td>孙浩</td><td>旗舰贷 S200</td><td class="num">¥ 800,000</td><td>60 个月</td><td class="num">¥ 17,794</td><td>2026-11-05</td><td><span class="tag bad">逾期 5 天</span></td><td><button class="btn sm link">还款计划</button></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h3>还款计划 · <span id="planContract">CT20261205004</span>（<span id="planCustomer">赵敏</span>）</h3>
+      <div style="display:flex;gap:14px;align-items:center">
+        <span class="tag ok">已还款</span><span class="tag warn">待扣款</span><span class="tag bad">扣款失败 / 逾期</span>
+        <button class="btn sm">导出计划</button>
+      </div>
+    </div>
+    <div class="card-body" style="padding-bottom:0">
+      <div class="mini-stats" style="margin-bottom:12px">
+        <div class="ms"><span>贷款本金</span><b class="num">¥ 300,000</b></div>
+        <div class="ms"><span>已还期数</span><b class="num">1 / 48</b></div>
+        <div class="ms"><span>已还金额</span><b class="num">¥ 7,324</b></div>
+        <div class="ms"><span>未还金额</span><b class="num" style="color:var(--bad)">¥ 6,612</b></div>
+        <div class="ms"><span>当前逾期</span><b class="num" style="color:var(--bad)">11 天</b></div>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th>期次</th><th>应还日期</th><th>应还本金</th><th>应还利息</th><th>应还总额</th><th>实还金额</th><th>扣款状态</th><th>失败原因 / 备注</th></tr></thead>
+      <tbody>
+        <tr><td>第 1 期</td><td>2026-12-20</td><td class="num">¥ 5,324</td><td class="num">¥ 1,000</td><td class="num">¥ 6,324</td><td class="num paid">¥ 6,324</td><td><span class="tag ok">已还款</span></td><td class="sub">自动扣款 · 12-20 08:00</td></tr>
+        <tr><td>第 2 期</td><td>2026-12-30</td><td class="num">¥ 5,360</td><td class="num">¥ 964</td><td class="num">¥ 6,324</td><td class="num">—</td><td><span class="tag warn">待扣款</span></td><td class="sub">—</td></tr>
+        <tr><td>第 3 期</td><td>2027-01-30</td><td class="num">¥ 5,396</td><td class="num">¥ 928</td><td class="num">¥ 6,324</td><td class="num">—</td><td><span class="tag gray">未到期</span></td><td class="sub">—</td></tr>
+        <tr><td>第 4 期</td><td>2027-02-28</td><td class="num">¥ 5,432</td><td class="num">¥ 892</td><td class="num">¥ 6,324</td><td class="num">—</td><td><span class="tag gray">未到期</span></td><td class="sub">—</td></tr>
+        <tr><td>第 5 期</td><td>2027-03-30</td><td class="num">¥ 5,468</td><td class="num">¥ 856</td><td class="num">¥ 6,324</td><td class="num">—</td><td><span class="tag gray">未到期</span></td><td class="sub">—</td></tr>
+      </tbody>
+    </table>
+    <div style="padding:12px 16px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:center">
+      <span class="sub">共 48 期 · 当前展示第 1–5 期</span>
+      <div style="display:flex;gap:6px"><button class="btn sm">上一页</button><button class="btn sm primary">1</button><button class="btn sm">2</button><button class="btn sm">3</button><button class="btn sm">下一页</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 客户服务 ============ -->
+<section class="view" id="view-service">
+  <div class="page-head">
+    <div><h1>客户服务<span class="anno" title="原型标注：客服查询客户当前还款情况，记录来电咨询与工单">5</span></h1><p>客户来电咨询还款情况、合同信息与常见问题，形成服务工单</p></div>
+    <div style="display:flex;gap:10px"><button class="btn">知识库</button><button class="btn primary" onclick="openModal('ticketModal')">+ 新建服务工单</button></div>
+  </div>
+  <div class="grid g-1-2" style="margin-bottom:14px">
+    <div class="card">
+      <div class="card-head"><h3>客户查询</h3></div>
+      <div class="card-body">
+        <div class="field" style="margin-bottom:12px"><label>手机号 / 身份证号 / 合同号</label>
+          <div style="display:flex;gap:8px"><input class="input" value="138****5604" placeholder="请输入查询条件"><button class="btn primary" onclick="alert('已定位客户：赵敏 · 合同 CT20261205004')">查询</button></div>
+        </div>
+        <div style="border:1px solid var(--line);border-radius:9px;padding:14px">
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+            <div class="avatar">赵</div>
+            <div><div style="font-weight:650">赵敏</div><div class="sub">138****5604 · 上海市</div></div>
+            <span class="tag bad" style="margin-left:auto">逾期 11 天</span>
+          </div>
+          <div class="kv">
+            <dt>合同号</dt><dd class="mono">CT20261205004</dd>
+            <dt>贷款产品</dt><dd>标准贷 C200 · 8% · 48期</dd>
+            <dt>月供</dt><dd class="num">¥ 7,324</dd>
+            <dt>本期应还</dt><dd class="num">¥ 6,612 <span class="sub">（含罚息 ¥ 288）</span></dd>
+            <dt>下次还款日</dt><dd>2026-12-30</dd>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>服务工单</h3><span class="hint">今日 12 单 · 待处理 3 单</span></div>
+      <table>
+        <thead><tr><th>工单号</th><th>客户</th><th>咨询类型</th><th>渠道</th><th>受理人</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">CS20261220003</td><td>赵敏</td><td>当前还款情况咨询</td><td>电话</td><td>林雪</td><td><span class="tag warn">处理中</span></td><td><button class="btn sm link">查看</button></td></tr>
+          <tr><td class="mono">CS20261220002</td><td>王强</td><td>提前还款规则咨询</td><td>电话</td><td>林雪</td><td><span class="tag ok">已办结</span></td><td><button class="btn sm link">查看</button></td></tr>
+          <tr><td class="mono">CS20261220001</td><td>钱芳</td><td>扣款失败原因咨询</td><td>在线</td><td>周婷</td><td><span class="tag ok">已办结</span></td><td><button class="btn sm link">查看</button></td></tr>
+          <tr><td class="mono">CS20261219012</td><td>孙浩</td><td>还款计划变更申请</td><td>电话</td><td>周婷</td><td><span class="tag warn">处理中</span></td><td><button class="btn sm link">查看</button></td></tr>
+          <tr><td class="mono">CS20261219009</td><td>周敏</td><td>合同签署进度查询</td><td>在线</td><td>林雪</td><td><span class="tag ok">已办结</span></td><td><button class="btn sm link">查看</button></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>高频问题速查</h3><span class="hint">客服应答参考</span></div>
+    <div class="card-body grid g3">
+      <div style="padding:12px;border:1px solid var(--line);border-radius:8px"><div style="font-weight:600;margin-bottom:4px">如何查询当前应还金额？</div><div class="sub">客服可在「客户查询」输入手机号，查看本期应还、罚息与下次还款日。</div></div>
+      <div style="padding:12px;border:1px solid var(--line);border-radius:8px"><div style="font-weight:600;margin-bottom:4px">扣款失败会怎样？</div><div class="sub">系统记录失败原因与未还金额，次日重新扣款；逾期后按天数进入催收流程。</div></div>
+      <div style="padding:12px;border:1px solid var(--line);border-radius:8px"><div style="font-weight:600;margin-bottom:4px">逾期后如何还款？</div><div class="sub">需结清逾期本息与罚息，还款成功后系统更新还款计划并终止催收任务。</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 催收管理 ============ -->
+<section class="view" id="view-collections">
+  <div class="page-head">
+    <div><h1>催收管理<span class="anno" title="原型标注：按逾期天数自动匹配催收策略：2天内短信、5天内电话、10天内上门">6</span></h1><p>逾期客户自动流转，按逾期天数分级执行催收策略</p></div>
+    <div style="display:flex;gap:10px"><button class="btn">催收策略配置</button><button class="btn primary" onclick="alert('已批量下发今日催收任务')">批量下发任务</button></div>
+  </div>
+  <div class="grid g3" style="margin-bottom:14px">
+    <div class="card" style="padding:14px 16px;border-left:4px solid var(--warn)">
+      <div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-weight:650">短信提醒</div><div class="sub">逾期 1–2 天 · 自动发送</div></div><span class="tag warn">2 人</span></div>
+      <div class="sub" style="margin-top:10px">策略：发送还款提醒短信，提示逾期金额与还款方式。</div>
+    </div>
+    <div class="card" style="padding:14px 16px;border-left:4px solid #e86a0c">
+      <div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-weight:650">电话催收</div><div class="sub">逾期 3–5 天 · 人工外呼</div></div><span class="tag" style="background:#fff0e3;color:#e86a0c">1 人</span></div>
+      <div class="sub" style="margin-top:10px">策略：客服专员电话联系客户，确认还款意愿与时间。</div>
+    </div>
+    <div class="card" style="padding:14px 16px;border-left:4px solid var(--bad)">
+      <div style="display:flex;justify-content:space-between;align-items:center"><div><div style="font-weight:650">上门催收</div><div class="sub">逾期 6–10 天及以上 · 外访</div></div><span class="tag bad">1 人</span></div>
+      <div class="sub" style="margin-top:10px">策略：安排外访人员上门核实并送达催收通知书。</div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>催收任务列表</h3><span class="hint">共 4 条逾期任务 · 合计未还 ¥ 6.82 万</span></div>
+    <table>
+      <thead><tr><th>催收单号</th><th>客户</th><th>合同号</th><th>逾期天数</th><th>未还金额</th><th>催收策略</th><th>负责人</th><th>任务状态</th><th>操作</th></tr></thead>
+      <tbody>
+        <tr><td class="mono">CL20261220001</td><td>赵敏</td><td class="mono">CT20261205004</td><td class="overdue">11 天</td><td class="num">¥ 6,612</td><td><span class="tag bad">上门催收</span></td><td>刘刚</td><td><span class="tag warn">待执行</span></td><td><button class="btn sm link" onclick="openDrawer('赵敏','11 天','¥ 6,612','上门催收')">处理</button></td></tr>
+        <tr><td class="mono">CL20261220002</td><td>孙浩</td><td class="mono">CT20261105004</td><td class="overdue">5 天</td><td class="num">¥ 17,794</td><td><span class="tag" style="background:#fff0e3;color:#e86a0c">电话催收</span></td><td>刘刚</td><td><span class="tag warn">跟进中</span></td><td><button class="btn sm link" onclick="openDrawer('孙浩','5 天','¥ 17,794','电话催收')">处理</button></td></tr>
+        <tr><td class="mono">CL20261220003</td><td>郑凯</td><td class="mono">CT20261208011</td><td class="overdue">2 天</td><td class="num">¥ 5,214</td><td><span class="tag warn">短信提醒</span></td><td>系统</td><td><span class="tag ok">已发送</span></td><td><button class="btn sm link" onclick="openDrawer('郑凯','2 天','¥ 5,214','短信提醒')">查看</button></td></tr>
+        <tr><td class="mono">CL20261220004</td><td>冯丽</td><td class="mono">CT20261211007</td><td class="overdue">1 天</td><td class="num">¥ 6,447</td><td><span class="tag warn">短信提醒</span></td><td>系统</td><td><span class="tag ok">已发送</span></td><td><button class="btn sm link" onclick="openDrawer('冯丽','1 天','¥ 6,447','短信提醒')">查看</button></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============ 用户与权限 ============ -->
+<section class="view" id="view-users">
+  <div class="page-head">
+    <div><h1>用户与权限</h1><p>7 类系统角色与功能权限矩阵，支持按角色分配账号</p></div>
+    <div style="display:flex;gap:10px"><button class="btn">角色管理</button><button class="btn primary">+ 新建用户</button></div>
+  </div>
+  <div class="card" style="margin-bottom:14px">
+    <div class="card-head"><h3>角色权限矩阵</h3><span class="hint">✓ 表示该角色具备对应模块的操作权限</span></div>
+    <table>
+      <thead><tr><th>角色</th><th>产品设计</th><th>贷款录入</th><th>贷款审批</th><th>合同管理</th><th>客户服务</th><th>催收管理</th><th>用户与权限</th></tr></thead>
+      <tbody>
+        <tr><td><b>超级管理员</b></td><td style="color:var(--ok)">✓</td><td style="color:var(--ok)">✓</td><td style="color:var(--ok)">✓</td><td style="color:var(--ok)">✓</td><td style="color:var(--ok)">✓</td><td style="color:var(--ok)">✓</td><td style="color:var(--ok)">✓</td></tr>
+        <tr><td>产品设计专员</td><td style="color:var(--ok)">✓</td><td class="sub">—</td><td class="sub">—</td><td class="sub">—</td><td class="sub">—</td><td class="sub">—</td><td class="sub">—</td></tr>
+        <tr><td>贷款申请录入员</td><td class="sub">查看</td><td style="color:var(--ok)">✓</td><td class="sub">—</td><td class="sub">—</td><td class="sub">—</td><td class="sub">—</td><td class="sub">—</td></tr>
+        <tr><td>贷款申请审批员</td><td class="sub">查看</td><td class="sub">查看</td><td style="color:var(--ok)">✓</td><td class="sub">查看</td><td class="sub">—</td><td class="sub">—</td><td class="sub">—</td></tr>
+        <tr><td>合同管理员</td><td class="sub">查看</td><td class="sub">查看</td><td class="sub">查看</td><td style="color:var(--ok)">✓</td><td class="sub">查看</td><td class="sub">查看</td><td class="sub">—</td></tr>
+        <tr><td>客服专员</td><td class="sub">—</td><td class="sub">—</td><td class="sub">—</td><td class="sub">查看</td><td style="color:var(--ok)">✓</td><td class="sub">查看</td><td class="sub">—</td></tr>
+        <tr><td>催收专员</td><td class="sub">—</td><td class="sub">—</td><td class="sub">—</td><td class="sub">查看</td><td class="sub">查看</td><td style="color:var(--ok)">✓</td><td class="sub">—</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>系统用户</h3><span class="hint">共 18 个账号</span></div>
+    <table>
+      <thead><tr><th>姓名</th><th>账号</th><th>所属机构</th><th>角色</th><th>状态</th><th>最近登录</th><th>操作</th></tr></thead>
+      <tbody>
+        <tr><td>王超</td><td class="mono">admin</td><td>总部</td><td><span class="tag info">超级管理员</span></td><td><span class="tag ok">启用</span></td><td>2026-12-20 08:45</td><td><button class="btn sm link">编辑</button><button class="btn sm link">重置密码</button></td></tr>
+        <tr><td>陈晨</td><td class="mono">chenchen</td><td>上海浦东星徽 4S 店</td><td><span class="tag gray">贷款申请录入员</span></td><td><span class="tag ok">启用</span></td><td>2026-12-20 09:10</td><td><button class="btn sm link">编辑</button><button class="btn sm link">禁用</button></td></tr>
+        <tr><td>赵磊</td><td class="mono">zhaolei</td><td>总部风控部</td><td><span class="tag gray">贷款申请审批员</span></td><td><span class="tag ok">启用</span></td><td>2026-12-20 08:58</td><td><button class="btn sm link">编辑</button><button class="btn sm link">禁用</button></td></tr>
+        <tr><td>孙倩</td><td class="mono">sunqian</td><td>总部产品部</td><td><span class="tag gray">产品设计专员</span></td><td><span class="tag ok">启用</span></td><td>2026-12-19 17:22</td><td><button class="btn sm link">编辑</button><button class="btn sm link">禁用</button></td></tr>
+        <tr><td>吴迪</td><td class="mono">wudi</td><td>总部合同部</td><td><span class="tag gray">合同管理员</span></td><td><span class="tag ok">启用</span></td><td>2026-12-20 09:02</td><td><button class="btn sm link">编辑</button><button class="btn sm link">禁用</button></td></tr>
+        <tr><td>林雪</td><td class="mono">linxue</td><td>客服中心</td><td><span class="tag gray">客服专员</span></td><td><span class="tag ok">启用</span></td><td>2026-12-20 09:20</td><td><button class="btn sm link">编辑</button><button class="btn sm link">禁用</button></td></tr>
+        <tr><td>刘刚</td><td class="mono">liugang</td><td>贷后管理部</td><td><span class="tag gray">催收专员</span></td><td><span class="tag ok">启用</span></td><td>2026-12-20 09:05</td><td><button class="btn sm link">编辑</button><button class="btn sm link">禁用</button></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+    </div>
+  </div>
+</div>
+<!-- ============ 新建产品弹窗 ============ -->
+<div class="mask" id="prodModal">
+  <div class="modal">
+    <div class="modal-head"><h3>新建贷款产品</h3><button class="x" onclick="closeModal('prodModal')">×</button></div>
+    <div class="modal-body">
+      <div class="section-title">车型属性</div>
+      <div class="form-grid">
+        <div class="field"><label>车型<i>*</i></label><select class="input"><option>A200（20万）</option><option>B200（15万）</option><option>C200（30万）</option><option>E200（40万）</option><option>S200（80万）</option></select></div>
+        <div class="field"><label>车价</label><input class="input num" value="¥ 200,000" disabled></div>
+        <div class="field"><label>产品名称<i>*</i></label><input class="input" placeholder="如：轻松贷 A200"></div>
+      </div>
+      <div class="section-title" style="margin-top:18px">利率与期限组合</div>
+      <div class="form-grid">
+        <div class="field"><label>年利率<i>*</i></label><select class="input"><option>3%</option><option>5%</option><option>8%</option><option>12%</option></select></div>
+        <div class="field"><label>贷款期限<i>*</i></label><select class="input"><option>12 个月</option><option>24 个月</option><option>36 个月</option><option>48 个月</option><option>60 个月</option></select></div>
+        <div class="field"><label>还款方式</label><select class="input"><option>等额本息</option><option>等额本金</option></select></div>
+      </div>
+      <div style="margin-top:16px;padding:12px 14px;border-radius:9px;background:var(--brand-soft);display:flex;justify-content:space-between;align-items:center">
+        <span style="color:#2a5cc9">试算月供（等额本息）</span>
+        <b class="num" style="font-size:18px;color:var(--brand)">¥ 5,994 / 月</b>
+      </div>
+    </div>
+    <div class="modal-foot"><button class="btn" onclick="closeModal('prodModal')">取消</button><button class="btn" onclick="closeModal('prodModal')">保存草稿</button><button class="btn primary" onclick="closeModal('prodModal')">保存并上架</button></div>
+  </div>
+</div>
+
+<!-- ============ 今日扣款任务弹窗 ============ -->
+<div class="mask" id="deductModal">
+  <div class="modal" style="width:860px">
+    <div class="modal-head"><h3>今日扣款任务 · 2026-12-20</h3><button class="x" onclick="closeModal('deductModal')">×</button></div>
+    <div class="modal-body">
+      <div class="mini-stats" style="margin-bottom:14px">
+        <div class="ms"><span>应扣笔数</span><b class="num">99</b></div>
+        <div class="ms"><span>应扣金额</span><b class="num">¥ 486,000</b></div>
+        <div class="ms"><span>扣款成功</span><b class="num" style="color:var(--ok)">96</b></div>
+        <div class="ms"><span>扣款失败</span><b class="num" style="color:var(--bad)">3</b></div>
+      </div>
+      <table>
+        <thead><tr><th>合同号</th><th>客户</th><th>期次</th><th>应扣金额</th><th>扣款结果</th><th>失败原因</th><th>未还金额</th></tr></thead>
+        <tbody>
+          <tr><td class="mono">CT20261205004</td><td>赵敏</td><td>第 1 期</td><td class="num">¥ 6,612</td><td><span class="tag bad">失败</span></td><td>账户余额不足</td><td class="num overdue">¥ 6,612</td></tr>
+          <tr><td class="mono">CT20261105004</td><td>孙浩</td><td>第 2 期</td><td class="num">¥ 17,794</td><td><span class="tag bad">失败</span></td><td>银行卡已冻结</td><td class="num overdue">¥ 17,794</td></tr>
+          <tr><td class="mono">CT20261208011</td><td>郑凯</td><td>第 1 期</td><td class="num">¥ 5,214</td><td><span class="tag bad">失败</span></td><td>单笔限额超限</td><td class="num overdue">¥ 5,214</td></tr>
+          <tr><td class="mono">CT20261210002</td><td>王强</td><td>第 1 期</td><td class="num">¥ 5,994</td><td><span class="tag ok">成功</span></td><td class="sub">—</td><td class="num">¥ 0</td></tr>
+          <tr><td class="mono">CT20261212006</td><td>钱芳</td><td>第 1 期</td><td class="num">¥ 6,447</td><td><span class="tag ok">成功</span></td><td class="sub">—</td><td class="num">¥ 0</td></tr>
+        </tbody>
+      </table>
+      <div style="margin-top:14px;padding:10px 12px;border-radius:8px;background:var(--warn-soft);color:#9a6200;font-size:11.5px">扣款失败的记录已自动回写至还款计划，逾期客户将在次日自动流转至催收模块。</div>
+    </div>
+    <div class="modal-foot"><button class="btn" onclick="closeModal('deductModal')">关闭</button><button class="btn primary" onclick="closeModal('deductModal');alert('已发起 3 笔失败订单的重新扣款')">重新扣款</button></div>
+  </div>
+</div>
+
+<!-- ============ 新建服务工单弹窗 ============ -->
+<div class="mask" id="ticketModal">
+  <div class="modal" style="width:620px">
+    <div class="modal-head"><h3>新建服务工单</h3><button class="x" onclick="closeModal('ticketModal')">×</button></div>
+    <div class="modal-body">
+      <div class="form-grid" style="grid-template-columns:repeat(2,1fr)">
+        <div class="field"><label>客户姓名<i>*</i></label><input class="input" placeholder="请输入姓名"></div>
+        <div class="field"><label>手机号<i>*</i></label><input class="input" placeholder="请输入手机号"></div>
+        <div class="field"><label>咨询类型<i>*</i></label><select class="input"><option>当前还款情况咨询</option><option>扣款失败原因咨询</option><option>提前还款规则咨询</option><option>还款计划变更申请</option><option>其他</option></select></div>
+        <div class="field"><label>来电渠道</label><select class="input"><option>电话</option><option>在线</option><option>到店</option></select></div>
+      </div>
+      <div class="field" style="margin-top:14px"><label>问题描述</label><textarea class="input" style="height:80px;padding:8px 10px;resize:vertical" placeholder="请描述客户咨询内容与处理结果"></textarea></div>
+    </div>
+    <div class="modal-foot"><button class="btn" onclick="closeModal('ticketModal')">取消</button><button class="btn primary" onclick="closeModal('ticketModal')">提交工单</button></div>
+  </div>
+</div>
+
+<!-- ============ 催收处理抽屉 ============ -->
+<div class="drawer" id="collectDrawer">
+  <div class="drawer-head"><h3>催收任务处理</h3><button class="x" onclick="closeDrawer()">×</button></div>
+  <div class="drawer-body">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px">
+      <div class="avatar" id="drAvatar">赵</div>
+      <div><div style="font-weight:650;font-size:15px" id="drName">赵敏</div><div class="sub" id="drInfo">逾期 11 天 · 未还 ¥ 6,612</div></div>
+      <span class="tag bad" style="margin-left:auto" id="drStrategy">上门催收</span>
+    </div>
+    <div class="section-title">催收策略说明</div>
+    <div style="padding:12px;border:1px solid var(--line);border-radius:8px;font-size:12px;color:#3b4a60;line-height:1.8;margin-bottom:16px">
+      逾期 10 天内：发送短信提醒；逾期 5 天内：电话催收；逾期 10 天内：安排上门催收。系统根据逾期天数自动升级策略。
+    </div>
+    <div class="section-title">催收记录</div>
+    <div class="tl">
+      <div class="tl-item done"><div class="t">短信提醒已发送</div><div class="d">2026-12-11 09:00 · 系统自动</div></div>
+      <div class="tl-item done"><div class="t">电话催收 · 客户承诺 3 日内还款</div><div class="d">2026-12-14 14:20 · 刘刚</div></div>
+      <div class="tl-item bad"><div class="t">客户未按承诺还款，升级为上门催收</div><div class="d">2026-12-19 10:05 · 系统自动</div></div>
+      <div class="tl-item"><div class="t">上门催收 · 待执行</div><div class="d">计划 2026-12-20 15:00 · 刘刚</div></div>
+    </div>
+    <div class="section-title" style="margin-top:18px">新增催收记录</div>
+    <div class="form-grid" style="grid-template-columns:1fr 1fr">
+      <div class="field"><label>催收方式</label><select class="input"><option>上门催收</option><option>电话催收</option><option>短信提醒</option></select></div>
+      <div class="field"><label>处理结果</label><select class="input"><option>客户承诺还款</option><option>未联系上</option><option>拒绝还款</option><option>已还款</option></select></div>
+    </div>
+    <div class="field" style="margin-top:12px"><label>备注</label><textarea class="input" style="height:72px;padding:8px 10px;resize:vertical" placeholder="记录沟通情况"></textarea></div>
+  </div>
+  <div class="drawer-foot"><button class="btn" onclick="closeDrawer()">取消</button><button class="btn primary" onclick="closeDrawer();alert('催收记录已保存')">保存记录</button></div>
+</div>
+<script>
+const titles={dashboard:'工作台',products:'产品设计',loans:'贷款录入',approval:'贷款审批',contracts:'合同管理',service:'客户服务',collections:'催收管理',users:'用户与权限'};
+function go(v){
+  document.querySelectorAll('.view').forEach(el=>el.classList.toggle('active',el.id==='view-'+v));
+  document.querySelectorAll('.nav-item').forEach(el=>el.classList.toggle('active',el.dataset.view===v));
+  document.getElementById('crumbText').textContent=titles[v]||'';
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+document.querySelectorAll('.nav-item').forEach(el=>el.addEventListener('click',()=>go(el.dataset.view)));
+
+function doLogin(){
+  document.getElementById('loginView').style.display='none';
+  document.getElementById('appView').style.display='flex';
+}
+function logout(){
+  document.getElementById('appView').style.display='none';
+  document.getElementById('loginView').style.display='flex';
+}
+function openModal(id){document.getElementById(id).classList.add('show')}
+function closeModal(id){document.getElementById(id).classList.remove('show')}
+document.querySelectorAll('.mask').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.remove('show')}));
+
+function openDrawer(name,days,amount,strategy){
+  document.getElementById('drName').textContent=name;
+  document.getElementById('drAvatar').textContent=name[0];
+  document.getElementById('drInfo').textContent='逾期 '+days+' · 未还 '+amount;
+  document.getElementById('drStrategy').textContent=strategy;
+  document.getElementById('collectDrawer').classList.add('open');
+}
+function closeDrawer(){document.getElementById('collectDrawer').classList.remove('open')}
+
+function pickApproval(el,name,no,prod,phone,meta){
+  document.querySelectorAll('#view-approval .kcard').forEach(c=>{c.style.borderColor='';c.style.background=''});
+  el.style.borderColor='#b9cdf5';el.style.background='#f7faff';
+  document.getElementById('apvName').textContent=name;
+  document.getElementById('apvAvatar').textContent=name[0];
+  document.getElementById('apvNo').textContent='申请单号：'+no;
+  document.getElementById('apvMeta').textContent=phone+' · '+meta;
+  const parts=prod.split(' · ');
+  document.getElementById('apvProd').textContent=parts[0];
+  document.getElementById('apvAmt').textContent=parts[1];
+  const credit=meta.indexOf('有逾期')>=0;
+  document.getElementById('apvCredit').textContent=credit?'存在逾期记录':'无逾期记录';
+  document.getElementById('apvCredit').style.color=credit?'var(--bad)':'var(--ok)';
+}
+
+function pickContract(no,name){
+  document.getElementById('planContract').textContent=no;
+  document.getElementById('planCustomer').textContent=name;
+}
+
+function calcLoan(){
+  const o=document.getElementById('loanProd').selectedOptions[0];
+  const P=+o.dataset.price, rate=+o.dataset.rate/100/12, n=+o.dataset.term;
+  const m=Math.round(P*rate*Math.pow(1+rate,n)/(Math.pow(1+rate,n)-1));
+  const total=m*n;
+  document.getElementById('loanPrice').value=o.textContent.split(' · ')[0]+' · ¥ '+P.toLocaleString();
+  document.getElementById('loanTerm').value=o.dataset.rate+'% · '+n+' 个月';
+  document.getElementById('loanMonthly').textContent='¥ '+m.toLocaleString();
+  document.getElementById('loanP').textContent='¥ '+P.toLocaleString();
+  document.getElementById('loanI').textContent='¥ '+(total-P).toLocaleString();
+  document.getElementById('loanT').textContent='¥ '+total.toLocaleString();
+}
+
+document.addEventListener('click',e=>{
+  const p=e.target.closest('.radio-pill');
+  if(!p)return;
+  const row=p.parentElement;
+  if(row.querySelectorAll('.radio-pill').length<=1)return;
+  row.querySelectorAll('.radio-pill').forEach(x=>x.classList.remove('on'));
+  p.classList.add('on');
+});
+</script>
+</body>
+</html>
